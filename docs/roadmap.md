@@ -1,58 +1,58 @@
-# Roadmap — drum-midi-converter
+# Roadmap
 
-Status: M4 complete. Next: M5 (v1.x features).
+Where drum-midi-converter is going, in order. Each item is a GitHub issue; milestones group
+them. What the tool does is in [SPEC.md](../SPEC.md); design decisions are in
+[ADR.md](../ADR.md).
 
-## M0 — Repository skeleton
+## Status
 
-- [x] SPEC.md, ADR.md, roadmap, licenses, workspace layout
-- [x] Workspace compiles: `cargo build`, `cargo test` green
+The **Status** column of every table below says what is on `main`: **Done (#PR)**, **Partly
+done (#PR: what)** or **Open**. Work in review isn't listed here: `gh pr list` shows it, and
+each PR names its issue with `Fixes #n`.
 
-## M1 — Core crate (`crates/drum-map`)
+- The PR that finishes an item sets its row to Done in the same PR, so the status is right the
+  moment it merges. A PR that finishes part of an item says which part.
+- A PR opened without that update: set the row when merging it.
+- **Now** in "Order of work" marks the current step; move it when a step is complete.
+- New scope gets a row (and an issue) before work starts.
 
-- [x] TOML map schema: notes, semantic tags, fallback rules, per-pair overrides
-- [x] Built-in catalog v1 (Q8): GGD Invasion, GGD M&M, GGD OKW (Modern Fusion),
-      SD3, EZD3, RS Drums (Fairview), General MIDI — embedded at build time.
-      Note data is UNOFFICIAL (Drumverter-sourced, see data/research/);
-      tag vocabulary in docs/tag-taxonomy.md
-- [x] MIDI parse/serialize via `midly`; preserve non-drum data (ADR-007)
-- [x] Tag-matching converter + override resolution + LOSSY report data model
-- [x] Unmapped-note passthrough with keep/drop/reassign resolution (Q3)
-- [x] Detection heuristic + confidence hint (Q1)
-- [x] Unit tests per map; property tests for round-trips (41 tests green;
-      end-to-end check: `cargo run -p drum-map --example smoke`)
+M0–M4 were built before this format, without issues; they are listed as done for the record.
 
-## M2 — CLI (`crates/drum-map-cli`)
+## Order of work
 
-- [x] `drum-midi-converter in.mid --from <map> --to <map> -o out.mid`
-- [x] `--report` prints the conversion report; `--list-maps`
-- [x] `--unmapped keep|drop|reassign=N` (Q3 resolution exposure)
-- [x] Snapshot tests on fixture MIDI files (golden files, 11 integration tests)
+1. **M0–M4**: skeleton, core, CLI, frontend + Tauri, web build (done).
+2. **M5**, v1.x features in priority order (M5.1 first). **Now**
+3. **Stretch**, when M5 is done.
+4. Next scope: not planned yet. New items get a row and an issue before work starts.
 
-## M3 — Frontend + Tauri (mirrors chords-and-scales)
+Items whose dependencies are done can run in parallel. The coordinator groups them into waves
+of issues that don't touch the same files (`implement` skill).
 
-- [x] Svelte + TS + Vite app; `drum-map-wasm` bindings
-- [x] Dropdowns with detection hint + mismatch warning
-- [x] Table-first report UI with LOSSY badges and per-note overrides (Q10)
-- [x] Save dialog + drag-out to DAW/explorer (Q13)
-- [x] Tauri 2 shell: filesystem commands only (ADR-002)
-- [x] Custom map editor + import/export (Q6)
+## M0–M4 · v1 (done)
 
-## M4 — Web build
+| Item | Status |
+|---|---|
+| M0 Repository skeleton: SPEC, ADRs, roadmap, licenses, workspace | Done |
+| M1 Core crate: TOML map schema, built-in catalog v1 (Q8, data unofficial, see `data/research/`), MIDI I/O preserving non-drum data (ADR-007), tag matching + overrides + LOSSY report, unmapped passthrough (Q3), detection hint (Q1), per-map and round-trip property tests | Done |
+| M2 CLI: convert, `--report`, `--list-maps`, `--unmapped keep\|drop\|reassign=N`, golden-file tests | Done |
+| M3 Frontend + Tauri: WASM bindings, map dropdowns with detection hint, table-first report with overrides (Q10), save dialog + drag-out (Q13), filesystem-only Tauri shell (ADR-002), custom map editor + import/export (Q6) | Done |
+| M4 Web build: static build deployed to GitHub Pages on `v*` tags; browser file handling, user maps in localStorage | Done (#1) |
 
-- [x] Static web build from the same frontend (WASM core); relative base, deployed
-      to GitHub Pages on `v*` tags (`.github/workflows/web.yml`)
-- [x] File handling without Tauri (browser file input / download); user maps in
-      localStorage, map export as a download; no drag-out on the web
+## M5 · v1.x features
 
-## M5 — v1.x features (priority order)
+In priority order.
 
-1. Velocity curves per pair (Q11 — high priority)
-2. In-app audition: WebAudio A/B source vs converted (Q13)
-3. Round-robin alternates for missing articulations (Q13)
-4. Batch conversion (Q5)
-5. SVG kit-diagram preview (Q10)
-6. Multitrack file support (Q4)
+| Item | Issue | Depends on | Status |
+|---|---|---|---|
+| M5.1 Velocity curves per pair (Q11, high priority) | — |  | Open |
+| M5.2 In-app audition: WebAudio A/B, source vs converted (Q13) | — |  | Open |
+| M5.3 Round-robin alternates for missing articulations (Q13) | — |  | Open |
+| M5.4 Batch conversion (Q5) | — |  | Open |
+| M5.5 SVG kit-diagram preview (Q10) | — |  | Open |
+| M5.6 Multitrack file support (Q4) | — |  | Open |
 
 ## Stretch
 
-- Full source-map auto-detection (Q1)
+| Item | Issue | Depends on | Status |
+|---|---|---|---|
+| S.1 Full source-map auto-detection (Q1) | — |  | Open |
