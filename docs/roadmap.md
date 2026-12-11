@@ -40,19 +40,28 @@ of issues that don't touch the same files (`implement` skill).
 
 ## M5 · v1.x features
 
-In priority order.
+In priority order. M5.1 and M5.3 both change the conversion pipeline (`midi.rs`, `convert.rs`,
+`report.rs`), so they go in different waves; the rest can run in parallel.
 
 | Item | Issue | Depends on | Status |
 |---|---|---|---|
-| M5.1 Velocity curves per pair (Q11, high priority) | — |  | Open |
-| M5.2 In-app audition: WebAudio A/B, source vs converted (Q13) | — |  | Open |
-| M5.3 Round-robin alternates for missing articulations (Q13) | — |  | Open |
-| M5.4 Batch conversion (Q5) | — |  | Open |
-| M5.5 SVG kit-diagram preview (Q10) | — |  | Open |
-| M5.6 Multitrack file support (Q4) | — |  | Open |
+| M5.1 Velocity curves per pair (Q11, high priority) | [#3][3] |  | Open |
+| M5.2 In-app audition: WebAudio A/B, source vs converted (Q13) | [#4][4] |  | Open |
+| M5.3 Round-robin alternates for missing articulations (Q13) | [#5][5] |  | Open |
+| M5.4 Batch conversion (Q5) | [#6][6] |  | Open |
+| M5.5 SVG kit-diagram preview (Q10) | [#7][7] |  | Open |
+| M5.6 Multitrack file support (Q4) | [#8][8] |  | Open |
 
 ## Stretch
 
 | Item | Issue | Depends on | Status |
 |---|---|---|---|
-| S.1 Full source-map auto-detection (Q1) | — |  | Open |
+| S.1 Full source-map auto-detection (Q1) | [#9][9] |  | Open |
+
+[3]: https://github.com/sitzriese89/drum-midi-converter/issues/3
+[4]: https://github.com/sitzriese89/drum-midi-converter/issues/4
+[5]: https://github.com/sitzriese89/drum-midi-converter/issues/5
+[6]: https://github.com/sitzriese89/drum-midi-converter/issues/6
+[7]: https://github.com/sitzriese89/drum-midi-converter/issues/7
+[8]: https://github.com/sitzriese89/drum-midi-converter/issues/8
+[9]: https://github.com/sitzriese89/drum-midi-converter/issues/9
