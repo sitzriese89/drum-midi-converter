@@ -21,9 +21,14 @@ M0–M4 were built before this format, without issues; they are listed as done f
 ## Order of work
 
 1. **M0–M4**: skeleton, core, CLI, frontend + Tauri, web build (done).
-2. **M5**, v1.x features in priority order (M5.1 first). **Now**
-3. **Stretch**, when M5 is done.
-4. Next scope: not planned yet. New items get a row and an issue before work starts.
+2. **M6**, v1 gaps: bugs and missing v1 promises. **Now**
+3. **M7**, all GetGood Drums kits. Needs M6.1 and M6.7.
+4. **M5**, v1.x features in priority order (M5.1 first).
+5. **Stretch**, when M5 is done.
+
+M6 and M7 were planned after M5 but come first: M6 fixes wrong conversions, and M7 builds on
+it. M6.1 and M6.6 change the conversion pipeline, like M5.1 and M5.3, so they go in different
+waves; so do M6.2–M6.5, where they share the converter state and `App.svelte`.
 
 Items whose dependencies are done can run in parallel. The coordinator groups them into waves
 of issues that don't touch the same files (`implement` skill).
@@ -52,11 +57,43 @@ In priority order. M5.1 and M5.3 both change the conversion pipeline (`midi.rs`,
 | M5.5 SVG kit-diagram preview (Q10) | [#7][7] |  | Open |
 | M5.6 Multitrack file support (Q4) | [#8][8] |  | Open |
 
+## M6 · v1 gaps
+
+Found in the review of 2026-12-22. M6.1 to M6.6 and M6.8 are bugs. M6.7 and M6.9 were promised for v1
+and are missing.
+
+| Item | Issue | Depends on | Status |
+|---|---|---|---|
+| M6.1 Fallbacks: no kit piece unmapped or on the wrong cymbal between built-in maps | [#11][11] |  | Open |
+| M6.2 User maps usable in conversion, detection and the CLI (Q6) | [#12][12] |  | Open |
+| M6.3 Report and output always match the current picks (Q3, Q10) | [#13][13] |  | Open |
+| M6.4 Detection hint that doesn't favour the biggest map (Q1) | [#14][14] |  | Open |
+| M6.5 Say when a file has no drum track to convert (Q4) | [#15][15] |  | Open |
+| M6.6 Cymbal chokes follow their note | [#16][16] |  | Open |
+| M6.7 Strict checks for built-in maps, property tests (SPEC §2.5) | [#17][17] |  | Open |
+| M6.8 Drag-out into a DAW checked and fixed (Q13) | [#18][18] |  | Open |
+| M6.9 Desktop release builds on tags (SPEC §2.4) | [#19][19] |  | Open |
+
+## M7 · All GetGood Drums kits
+
+Every drum library in GGD's shop. Included so far: Invasion, Modern & Massive ('GGD' preset)
+and One Kit Wonder: Modern Fusion. Not drum kits, so not planned: Slammers: Power Vault
+(one-shot samples), Smash and Grab (compressor), the Nolly bass library, Studio Cabs.
+
+| Item | Issue | Depends on | Status |
+|---|---|---|---|
+| M7.1 Map catalogue for many kits and mapping presets, grouped pickers | [#20][20] | M6.1, M6.7 | Open |
+| M7.2 One Kit Wonder: the eight missing kits | [#21][21] | M7.1 | Open |
+| M7.3 Matt Halpern, P IV, P V, Benny Greb, Modern & Massive 1 (default) and 2, MIDI pack format | [#22][22] | M7.1 | Open |
+| M7.4 Mapping presets 'GGD', 'GM' and 'Halpern' | [#23][23] | M7.1, M7.2, M7.3 | Open |
+| M7.5 Invasion 2, Matt Garstka, The Downbeat (no published note table) | [#24][24] | M7.1, data from an owner | Open |
+
 ## Stretch
 
 | Item | Issue | Depends on | Status |
 |---|---|---|---|
 | S.1 Full source-map auto-detection (Q1) | [#9][9] |  | Open |
+| S.2 Hi-hat openness from the pedal controller (CC 4) | [#25][25] | M6.1 | Open |
 
 [3]: https://github.com/sitzriese89/drum-midi-converter/issues/3
 [4]: https://github.com/sitzriese89/drum-midi-converter/issues/4
@@ -65,3 +102,18 @@ In priority order. M5.1 and M5.3 both change the conversion pipeline (`midi.rs`,
 [7]: https://github.com/sitzriese89/drum-midi-converter/issues/7
 [8]: https://github.com/sitzriese89/drum-midi-converter/issues/8
 [9]: https://github.com/sitzriese89/drum-midi-converter/issues/9
+[11]: https://github.com/sitzriese89/drum-midi-converter/issues/11
+[12]: https://github.com/sitzriese89/drum-midi-converter/issues/12
+[13]: https://github.com/sitzriese89/drum-midi-converter/issues/13
+[14]: https://github.com/sitzriese89/drum-midi-converter/issues/14
+[15]: https://github.com/sitzriese89/drum-midi-converter/issues/15
+[16]: https://github.com/sitzriese89/drum-midi-converter/issues/16
+[17]: https://github.com/sitzriese89/drum-midi-converter/issues/17
+[18]: https://github.com/sitzriese89/drum-midi-converter/issues/18
+[19]: https://github.com/sitzriese89/drum-midi-converter/issues/19
+[20]: https://github.com/sitzriese89/drum-midi-converter/issues/20
+[21]: https://github.com/sitzriese89/drum-midi-converter/issues/21
+[22]: https://github.com/sitzriese89/drum-midi-converter/issues/22
+[23]: https://github.com/sitzriese89/drum-midi-converter/issues/23
+[24]: https://github.com/sitzriese89/drum-midi-converter/issues/24
+[25]: https://github.com/sitzriese89/drum-midi-converter/issues/25
