@@ -72,7 +72,7 @@ and are missing.
 | M6.6 Cymbal chokes follow their note | [#16][16] |  | Done (#32) |
 | M6.7 Strict checks for built-in maps, property tests (SPEC §2.5) | [#17][17] |  | Done (#33) |
 | M6.8 Drag-out into a DAW checked and fixed (Q13) | [#18][18] |  | Open |
-| M6.9 Desktop release builds on tags (SPEC §2.4) | [#19][19] |  | Open |
+| M6.9 Desktop release builds on tags (SPEC §2.4) | [#19][19] |  | Partly done (#27: workflow; no build started by hand yet) |
 
 ## M7 · All GetGood Drums kits
 

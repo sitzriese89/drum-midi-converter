@@ -126,6 +126,20 @@ the user knows; a registry inside the WASM module would be a second copy of
 the stored maps that can go stale. Parsing a few small TOML files per call is
 cheap.
 
+## ADR-010 — Release builds are unsigned for now (Q12)
+
+A `v*` tag builds the desktop app and the CLI and attaches them to a draft
+GitHub release, which a person tries and publishes. The files carry no
+developer signature and are not notarized. The macOS app gets an ad-hoc
+signature, which needs no certificate: Apple silicon refuses downloaded apps
+without any signature.
+
+Rationale: signing needs paid developer accounts and secrets in the
+repository, and shouldn't hold up the first installable builds. The cost is
+a warning on Windows and macOS at the first start; the README says what it
+looks like. Signing can be added to the build job later without changing the
+rest of the workflow.
+
 ## ADR-011 — Polyphonic aftertouch follows its note (amends ADR-007)
 
 E-kits choke a cymbal by sending polyphonic aftertouch on the cymbal's note.
