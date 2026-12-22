@@ -77,10 +77,9 @@ fn main() -> anyhow::Result<()> {
     let input = args.input.as_deref().ok_or_else(|| {
         anyhow::anyhow!("no input file given: pass a .mid file, or use --list-maps")
     })?;
-    let from = args
-        .from
-        .as_deref()
-        .ok_or_else(|| anyhow::anyhow!("missing --from <map-id or .toml file> (see --list-maps)"))?;
+    let from = args.from.as_deref().ok_or_else(|| {
+        anyhow::anyhow!("missing --from <map-id or .toml file> (see --list-maps)")
+    })?;
     let to = args
         .to
         .as_deref()
