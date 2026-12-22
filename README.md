@@ -33,7 +33,7 @@ the file from the releases page above.
   `xattr -d com.apple.quarantine drum-midi-converter`.
 - **Linux** doesn't ask. Install the package with `sudo apt install ./<file>.deb` or
   `sudo dnf install ./<file>.rpm`, or make the AppImage executable (`chmod +x`) and run it.
-  The builds need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
+  The app needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
 
 The command line tool is a single program: unpack it and run `drum-midi-converter --help`.
 

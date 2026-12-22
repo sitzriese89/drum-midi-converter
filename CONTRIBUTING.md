@@ -95,6 +95,8 @@ that finishes a roadmap item sets its Status row in `docs/roadmap.md`.
 3. The tag starts two workflows. `web.yml` deploys the web build right away. `release.yml`
    first checks that the tag and all versions agree, then builds for Windows, macOS and Linux
    and attaches the files to a **draft** release.
+   If a build fails for want of a runner, use "Re-run failed jobs": the draft is only created
+   when all builds are there.
 4. Download the files from the draft, start at least one app by hand, edit the notes and
    publish.
 
