@@ -64,6 +64,9 @@
               Delete
             </button>
             {map.name} <span class="map-id">({map.id})</span>
+            {#if map.problem}
+              <span class="issue" data-testid="map-problem">Not usable: {map.problem}</span>
+            {/if}
           </li>
         {:else}
           <li>No user maps yet.</li>

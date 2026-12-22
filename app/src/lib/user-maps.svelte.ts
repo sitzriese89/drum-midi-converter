@@ -5,11 +5,11 @@
 // and the editor says so instead of pretending to save.
 //
 // Like the conversion flow, the list lives in this class: every change bumps `revision`,
-// and `App` re-merges the user maps into the source/target dropdowns when it changes.
+// and `App` reloads the converter's catalog with the usable maps (`tomls`) when it changes.
 
 import { invoke } from '@tauri-apps/api/core';
 import { downloadFile, isTauri } from './files';
-import { parseMapToml } from './drum-map';
+import { parseMapToml, validateMap, type MapIssue, type MapParseResult } from './drum-map';
 
 /** Where user maps are kept: the Tauri app-data commands, browser storage, or a test double. */
 export interface MapStorage {
@@ -125,11 +125,32 @@ export function mapName(toml: string, id: string): string {
   return parseMapToml(toml).map?.name ?? id;
 }
 
+/** Why a stored map can't be converted with, or undefined when it can. The editor never saves
+ * such a map; it takes a file edited or copied by hand, or one saved before the check existed. */
+export function mapProblem(toml: string, id: string): string | undefined {
+  const { map, issues } = parseMapToml(toml) as MapParseResult;
+  if (!map) return `can't be read: ${issues[0]?.message ?? 'unknown problem'}`;
+  if (map.id !== id) return `is stored as "${id}" but its id is "${map.id}"`;
+  // The core reserves the ids of the built-in maps.
+  const { issues: found } = validateMap(map) as { issues: MapIssue[] };
+  return found.find((issue) => issue.field === 'id')?.message;
+}
+
+/** A stored user map as the editor lists it. */
+export interface StoredMap {
+  id: string;
+  name: string;
+  /** Why it can't be converted with (see `mapProblem`); such a map isn't offered as a pick. */
+  problem?: string;
+}
+
 export class UserMaps {
   /** Bumped after every change to the stored maps; read it to re-read `maps`. */
   revision = $state(0);
-  /** All stored user maps as catalog entries, sorted by id. */
-  maps = $state<{ id: string; name: string }[]>([]);
+  /** All stored user maps, sorted by id, including those with a problem. */
+  maps = $state<StoredMap[]>([]);
+  /** The TOML texts of the maps without a problem: what the core converts with (ADR-009). */
+  tomls = $state.raw<string[]>([]);
   /** The last problem from loading, saving or deleting, for the UI's error line. */
   error = $state<string | null>(null);
 
@@ -150,11 +171,17 @@ export class UserMaps {
     this.error = null;
     try {
       const ids = await this.storage.list();
-      this.maps = await Promise.all(
-        ids.map(async (id) => ({ id, name: mapName((await this.storage.read(id)) ?? '', id) })),
+      const stored = await Promise.all(
+        ids.map(async (id) => {
+          const toml = (await this.storage.read(id)) ?? '';
+          return { id, toml, name: mapName(toml, id), problem: mapProblem(toml, id) };
+        }),
       );
+      this.maps = stored.map(({ id, name, problem }) => ({ id, name, problem }));
+      this.tomls = stored.filter((map) => !map.problem).map((map) => map.toml);
     } catch (error) {
       this.maps = [];
+      this.tomls = [];
       this.error = message(error);
     }
     this.revision += 1;

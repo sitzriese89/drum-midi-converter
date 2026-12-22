@@ -44,6 +44,24 @@ describe('Converter', () => {
     expect(converter.targetNotes.map((n) => n.note)).not.toEqual(before);
   });
 
+  it('shows unknown coverage as unknown, not as full', async () => {
+    const converter = new Converter();
+    await converter.loadCatalog();
+    expect(converter.coverageUnknown).toBe(false); // no file yet: nothing to say
+    // The same file with its notes on channel 1: nothing to compare with a drum map.
+    const melody = drumMidi().map((b) => (b === 0x99 ? 0x90 : b === 0x89 ? 0x80 : b));
+    await converter.loadFile({ name: 'melody.mid', bytes: melody });
+    expect(converter.error).toBeNull();
+    expect(converter.coverage).toBeNull();
+    expect(converter.coverageUnknown).toBe(true);
+    await converter.setFromId('sd3');
+    expect(converter.coverage).toBeNull();
+
+    await converter.loadFile({ name: 'test.mid', bytes: drumMidi() });
+    expect(converter.coverage).not.toBeNull();
+    expect(converter.coverageUnknown).toBe(false);
+  });
+
   it('override choices for lossy rows reach the conversion', async () => {
     const converter = new Converter();
     await converter.loadCatalog();
