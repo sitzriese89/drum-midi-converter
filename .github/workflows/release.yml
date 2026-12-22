@@ -59,12 +59,12 @@ jobs:
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
+          # Both on Intel runners: a job that gets no runner within 15 minutes is cancelled, and
+          # that happened to most jobs on the Apple silicon ones (macos-latest).
           - name: macOS (Apple silicon)
-            runner: macos-latest
+            runner: macos-26-intel
             target: aarch64-apple-darwin
             bundles: app,dmg
-          # Its own runner type: the Apple silicon runners are often short in supply, and a job
-          # that gets none within 15 minutes is cancelled.
           - name: macOS (Intel)
             runner: macos-26-intel
             target: x86_64-apple-darwin
@@ -139,7 +139,9 @@ jobs:
             tar -C stage -czf "dist/$name.tar.gz" "$name"
           fi
 
+      # The Intel runner can't run the build for Apple silicon.
       - name: Check that the CLI runs and reports the version
+        if: "!startsWith(matrix.target, 'aarch64')"
         run: |
           cli="stage/drum-midi-converter-cli_${VERSION}_${TARGET}/drum-midi-converter"
           test "$("$cli" --version | tr -d '\r')" = "drum-midi-converter $VERSION"
@@ -169,12 +171,19 @@ jobs:
           done
           ls -l dist
 
-      - name: Check the macOS app
+      # Apple silicon only runs programs with a valid signature, ad-hoc or not; the linker adds
+      # it to the CLI. Intel programs don't need one.
+      - name: Check the architecture and signature of the macOS files
         if: runner.os == 'macOS'
         run: |
           app="target/$TARGET/release/bundle/macos/Drum MIDI Converter.app"
+          cli="stage/drum-midi-converter-cli_${VERSION}_${TARGET}/drum-midi-converter"
+          arch=${TARGET%%-*}
+          arch=${arch/aarch64/arm64}
+          lipo "$app/Contents/MacOS/drum-midi-converter" -verify_arch "$arch"
+          lipo "$cli" -verify_arch "$arch"
           codesign --verify --deep --strict --verbose=2 "$app"
-          lipo -archs "$app/Contents/MacOS/drum-midi-converter"
+          if [ "$arch" = arm64 ]; then codesign --verify --strict --verbose=2 "$cli"; fi
 
       # Still running after 20 seconds (exit code 124 from timeout) means it started.
       - name: Check that the AppImage starts
