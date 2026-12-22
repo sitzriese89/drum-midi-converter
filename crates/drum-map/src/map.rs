@@ -16,19 +16,18 @@
 //! name = "Kick In"           # display name shown in the report UI
 //! tag = "kick.1"             # semantic articulation tag (ADR-001)
 //!
-//! # Optional per-map fallback rules (SPEC §3.3). Each rule documents a
-//! # collapse: when converting FROM this map and the target map has no exact
-//! # match for `from`, the converter tries `to` before falling back to the
-//! # generic parent-walk. Rules fire in file order; every firing is reported
-//! # as LOSSY.
+//! # Optional per-map fallback rules (SPEC §3.3). When converting FROM this
+//! # map and the target map lacks `from`, the converter tries `to` before the
+//! # shared fallback table. Rules are tried in file order; every firing is
+//! # reported as LOSSY.
 //! [fallback]
 //! [[fallback.rules]]
 //! from = "hihat.open.4"
 //! to = "hihat.open"
 //! ```
 //!
-//! The `fallback` section is optional; without it the converter only uses
-//! the generic parent-walk fallback (see `convert`).
+//! The `fallback` section is optional and rarely needed: the shared table in
+//! `data/fallbacks.toml` applies to every map (see `convert` and `fallback`).
 
 use std::collections::BTreeMap;
 
@@ -106,6 +105,13 @@ pub struct FallbackRule {
 }
 
 impl DrumMap {
+    /// Parses a map file's TOML text: the counterpart of
+    /// [`DrumMap::to_toml`]. A leading byte order mark (some Windows editors
+    /// write one) is ignored.
+    pub fn from_toml(text: &str) -> Result<DrumMap, toml::de::Error> {
+        toml::from_str(text.strip_prefix('\u{feff}').unwrap_or(text))
+    }
+
     /// Look up a note by MIDI number.
     pub fn note(&self, midi: u8) -> Option<&NoteEntry> {
         self.notes.get(&midi)
@@ -190,6 +196,12 @@ impl DrumMap {
                 "the id must be 1-64 lowercase letters, digits or '-', starting with a letter \
                  or digit (it is also the file name)"
                     .into(),
+            ));
+        }
+        if crate::catalog::is_builtin_id(id) {
+            issues.push(issue(
+                "id",
+                format!("the id {id:?} belongs to a built-in map: choose another one"),
             ));
         }
         if name.is_empty() {
@@ -582,6 +594,27 @@ mod tests {
                 .iter()
                 .any(|i| i.message.contains("docs/tag-taxonomy.md"))
         );
+    }
+
+    /// Built-in maps are read-only: a user map can't take over their id.
+    #[test]
+    fn build_rejects_the_id_of_a_builtin_map() {
+        let notes = [NoteInput {
+            note: 36,
+            name: "Kick".into(),
+            tag: "kick.1".into(),
+        }];
+        let issues = DrumMap::build("gm", "Mine", "Me", None, &notes, &[]).unwrap_err();
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].field, "id");
+        assert!(issues[0].message.contains("built-in"), "{issues:?}");
+        assert!(DrumMap::build("gm-copy", "Mine", "Me", None, &notes, &[]).is_ok());
+    }
+
+    #[test]
+    fn from_toml_ignores_a_byte_order_mark() {
+        let text = "\u{feff}id = \"x\"\nname = \"X\"\nvendor = \"V\"\n[notes]\n";
+        assert_eq!(DrumMap::from_toml(text).unwrap().id, "x");
     }
 
     /// The map-id rule is one shared function (the Tauri storage layer

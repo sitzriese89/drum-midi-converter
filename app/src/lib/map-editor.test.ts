@@ -88,6 +88,26 @@ describe('MapEditor', () => {
     expect(text).toContain('tag = "kick.1"');
   });
 
+  it('refuses the id of a built-in map, for a new map and for an import', async () => {
+    const editor = await editorWith();
+    editor.newMap();
+    Object.assign(editor.draft!, { id: 'gm', name: 'Mine', vendor: 'Me' });
+    expect(await editor.save()).toBe(false);
+    expect(editor.issues.map((i) => i.field)).toEqual(['id']);
+    expect(editor.issues[0].message).toMatch(/built-in/);
+
+    editor.importToml(
+      'id = "sd3"\nname = "X"\nvendor = "V"\n\n[notes.36]\nname = "Kick"\ntag = "kick.1"\n',
+      'sd3.toml',
+    );
+    expect(await editor.save()).toBe(false);
+    expect(editor.userMaps.maps).toEqual([]);
+    // Under its own id the import can be saved.
+    editor.draft!.id = 'my-sd3';
+    expect(await editor.save()).toBe(true);
+    expect(editor.userMaps.maps.map((m) => m.id)).toEqual(['my-sd3']);
+  });
+
   it('importing a broken TOML surfaces the parse error without dropping into a draft', async () => {
     const editor = await editorWith();
     editor.importToml('id = "x"\nname = ', 'broken.toml');

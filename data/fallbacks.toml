@@ -1,0 +1,289 @@
+# Shared fallback table (SPEC §3.3, ADR-008): what to try when the target map
+# lacks an articulation. It applies to every source map, built-in or user-made.
+# A map's own [[fallback.rules]] are tried before these.
+#
+#   from       the articulation the target lacks
+#   to         closest substitutes on the same instrument, best first
+#   otherwise  another instrument; tried only when nothing on the same
+#              instrument (its whole `to` chain) exists in the target
+#
+# Substitutes chain: a tag the target lacks is looked up here in turn. The
+# match with the fewest steps wins, and order in the lists settles ties.
+# Dropping the last tag segment (crash.1.mute -> crash.1) is always a step too
+# and needs no rule.
+#
+# Placeholders: `N` in `from` stands for any number; `N-1`, `N+1`, ... in the
+# lists are relative to it. A trailing `.*` stands for the rest of the tag, or
+# nothing, and is kept: china.2.mute -> china.1.mute.
+
+# --- Kick ---------------------------------------------------------------
+
+[[rules]]
+from = "kick.N"
+to = ["kick.1", "kick.N-1", "kick.N+1", "kick.acoustic"]
+
+[[rules]]
+from = "kick.left"
+to = ["kick.1"]
+
+[[rules]]
+from = "kick.acoustic"
+to = ["kick.1"]
+
+[[rules]]
+from = "kick"
+to = ["kick.1"]
+
+# --- Snare --------------------------------------------------------------
+# A rimshot is a loud backbeat, so it goes to the center hit and never to the
+# quiet side stick. Rim clicks and side sticks stand in for each other.
+
+[[rules]]
+from = "snare.center"
+to = ["snare.electric", "snare.rimshot"]
+
+[[rules]]
+from = "snare.rimshot"
+to = ["snare.center"]
+
+[[rules]]
+from = "snare.rim"
+to = ["snare.sidestick", "snare.center"]
+
+[[rules]]
+from = "snare.sidestick"
+to = ["snare.rim", "snare.center"]
+
+[[rules]]
+from = "snare.flam"
+to = ["snare.center"]
+
+[[rules]]
+from = "snare.ruff"
+to = ["snare.center"]
+
+[[rules]]
+from = "snare.off"
+to = ["snare.center"]
+
+[[rules]]
+from = "snare.electric"
+to = ["snare.center"]
+
+[[rules]]
+from = "snare.side"
+to = ["snare.2", "snare.center"]
+
+[[rules]]
+from = "snare.N"
+to = ["snare.side", "snare.center"]
+
+[[rules]]
+from = "snare"
+to = ["snare.center"]
+
+# --- Toms ---------------------------------------------------------------
+# Nearest size first. GM's pitched names are the same drums under other names.
+
+[[rules]]
+from = "tom.rack.N.*"
+to = ["tom.rack.N-1.*", "tom.rack.N+1.*"]
+
+[[rules]]
+from = "tom.rack.1"
+to = ["tom.mid-high", "tom.high"]
+otherwise = ["tom.floor.1"]
+
+[[rules]]
+from = "tom.rack.2"
+to = ["tom.mid-low"]
+
+[[rules]]
+from = "tom.rack.3"
+to = ["tom.low"]
+
+[[rules]]
+from = "tom.floor.N.*"
+to = ["tom.floor.N-1.*", "tom.floor.N+1.*"]
+
+[[rules]]
+from = "tom.floor.1"
+to = ["tom.floor.high"]
+otherwise = ["tom.low", "tom.rack.3"]
+
+[[rules]]
+from = "tom.floor.2"
+to = ["tom.floor.low"]
+
+[[rules]]
+from = "tom.high"
+to = ["tom.rack.1", "tom.mid-high"]
+
+[[rules]]
+from = "tom.mid-high"
+to = ["tom.rack.2", "tom.high", "tom.mid-low"]
+
+[[rules]]
+from = "tom.mid-low"
+to = ["tom.rack.3", "tom.mid-high"]
+
+# GM's Low Tom sits between the racks and the floor toms.
+[[rules]]
+from = "tom.low"
+to = ["tom.floor.1", "tom.mid-low"]
+
+[[rules]]
+from = "tom.floor.high"
+to = ["tom.floor.1", "tom.floor.low"]
+otherwise = ["tom.low"]
+
+[[rules]]
+from = "tom.floor.low"
+to = ["tom.floor.2", "tom.floor.high"]
+
+[[rules]]
+from = "tom"
+to = ["tom.rack.1", "tom.high", "tom.floor.1"]
+
+# --- Hi-hat -------------------------------------------------------------
+# Openness matters more than the stroke (tip, edge, bell), and the stroke more
+# than which hat is played.
+
+[[rules]]
+from = "hihat.closed"
+to = ["hihat.closed.tip", "hihat.closed.edge"]
+
+[[rules]]
+from = "hihat.closed.*"
+to = ["hihat.tight.*", "hihat.loose.*"]
+
+[[rules]]
+from = "hihat.tight"
+to = ["hihat.tight.tip", "hihat.tight.edge"]
+
+[[rules]]
+from = "hihat.tight.*"
+to = ["hihat.closed.*"]
+
+# Loose is the least open level: hats still ring into each other.
+[[rules]]
+from = "hihat.loose"
+to = ["hihat.loose.tip", "hihat.loose.edge", "hihat.open.1"]
+
+# A map with one open hat (GM) means a clearly open one.
+[[rules]]
+from = "hihat.open"
+to = ["hihat.open.2", "hihat.open.2.tip", "hihat.open.3", "hihat.open.1", "hihat.loose"]
+
+[[rules]]
+from = "hihat.open.N"
+to = ["hihat.open.N.tip", "hihat.open.N.edge"]
+
+[[rules]]
+from = "hihat.open.N.*"
+to = ["hihat.open.N-1.*", "hihat.open.N+1.*"]
+
+[[rules]]
+from = "hihat.pedal"
+to = ["hihat.closed"]
+
+# Pedal-controlled hats: the note alone doesn't say how open, so closed.
+[[rules]]
+from = "hihat.cc.*"
+to = ["hihat.closed.*"]
+
+[[rules]]
+from = "hihat.aux.N.closed"
+to = ["hihat.aux.N.closed.tip", "hihat.aux.N.closed.edge"]
+
+[[rules]]
+from = "hihat.aux.N.*"
+to = ["hihat.aux.N-1.*", "hihat.aux.N+1.*", "hihat.*"]
+
+[[rules]]
+from = "hihat"
+to = ["hihat.closed", "hihat.open", "hihat.pedal", "hihat.cc", "hihat.cc.tip"]
+
+# --- Ride ---------------------------------------------------------------
+
+[[rules]]
+from = "ride.N"
+to = ["ride.1", "ride.N+1", "ride.bow", "ride.bow.tip"]
+
+[[rules]]
+from = "ride.bow"
+to = ["ride.1", "ride.bow.tip"]
+
+[[rules]]
+from = "ride.edge"
+to = ["ride.1"]
+
+[[rules]]
+from = "ride.bell"
+to = ["ride.bell.tip", "ride.1"]
+
+[[rules]]
+from = "ride.mute"
+to = ["ride.1"]
+
+[[rules]]
+from = "ride"
+to = ["ride.1", "ride.edge", "ride.bell"]
+
+# --- Crash, china, splash, stack, bell ----------------------------------
+# Steps of two first: 3 -> 1 and 4 -> 2, so parts that alternate between two
+# cymbals still do. `crash.chinese` and `crash.splash` are GM's names for a
+# china and a splash.
+
+[[rules]]
+from = "crash.N.*"
+to = ["crash.N-2.*", "crash.N-1.*", "crash.N+1.*"]
+
+[[rules]]
+from = "crash"
+to = ["crash.1"]
+
+[[rules]]
+from = "china.N.*"
+to = ["china.N-2.*", "china.N-1.*", "china.N+1.*", "china", "crash.chinese"]
+otherwise = ["crash.N.*"]
+
+[[rules]]
+from = "china"
+to = ["china.1"]
+
+[[rules]]
+from = "crash.chinese"
+to = ["china.1"]
+
+[[rules]]
+from = "splash.N.*"
+to = ["splash.N-2.*", "splash.N-1.*", "splash.N+1.*", "splash", "crash.splash"]
+otherwise = ["crash.N.*"]
+
+[[rules]]
+from = "splash"
+to = ["splash.1"]
+
+[[rules]]
+from = "crash.splash"
+to = ["splash.1"]
+
+# A stack is short and trashy: a china is closer than a crash.
+[[rules]]
+from = "stack.N.*"
+to = ["stack.N-2.*", "stack.N-1.*", "stack.N+1.*", "stack"]
+otherwise = ["china.N.*"]
+
+[[rules]]
+from = "stack"
+to = ["stack.1"]
+
+[[rules]]
+from = "bell.N.*"
+to = ["bell.N-1.*", "bell.N+1.*", "bell"]
+otherwise = ["ride.bell"]
+
+[[rules]]
+from = "bell"
+to = ["bell.1"]

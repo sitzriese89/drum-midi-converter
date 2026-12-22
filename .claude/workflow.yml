@@ -6,9 +6,9 @@ summary: a Rust + WASM + Svelte/Tauri 2 tool (plus CLI) that converts drum MIDI 
 
 worker:
   # Model for the background workers: inherit (= coordinator's model) | opus | sonnet | haiku | fable
-  model: inherit
+  model: sonnet
   # Reasoning effort for workers: inherit | low | medium | high | xhigh | max
-  effort: inherit
+  effort: medium
   target_dir: 'C:\t\d{n}'
   setup:
     - pnpm --dir app install

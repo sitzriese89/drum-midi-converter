@@ -94,6 +94,14 @@ describe('MapEditor (component)', () => {
     expect(screen.getByTestId('user-map-list')).toHaveTextContent('my-kit');
   });
 
+  it('says why a stored map is not usable', async () => {
+    const storage = memoryStorage();
+    await storage.write('broken', 'id = ');
+    await renderEditor(storage);
+    expect(screen.getByTestId('user-map-list')).toHaveTextContent('broken');
+    expect(screen.getByTestId('map-problem')).toHaveTextContent(/Not usable: can't be read/);
+  });
+
   it('shows where maps are kept when the storage has a caveat (web build)', async () => {
     await renderEditor({ ...memoryStorage(), notice: 'Maps are saved in this browser only.' });
     expect(screen.getByTestId('storage-notice')).toHaveTextContent(/this browser only/);

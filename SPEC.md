@@ -51,7 +51,8 @@ data/maps/         # Built-in drum maps (TOML), embedded at build time
 ### 2.3 Frontend (Q7)
 
 - Svelte + TypeScript + Vite. Diagrams rendered as SVG.
-- CLI (Q13): `drum-midi-converter in.mid --from <map> --to <map> -o out.mid`.
+- CLI (Q13): `drum-midi-converter in.mid --from <map> --to <map> -o out.mid`,
+  where `<map>` is a built-in map id or a path to a `.toml` map file.
 
 ### 2.4 CI (Q12)
 
@@ -96,14 +97,18 @@ generic rule gives the wrong answer.
 When the target map has no exact tag, a documented per-family fallback fires,
 e.g. collapse hi-hat openness levels to the nearest available
 (`hihat.open.4` → `hihat.open.3` if only three levels exist), rimshot →
-sidestick, cross-stick → center hit, etc. Every fallback that fires during a
-conversion appears in the report as LOSSY.
+center hit, china → crash, etc. The fallbacks are one shared table for all
+source maps, `data/fallbacks.toml`; they chain, and stay on the same
+instrument as long as the target has it (ADR-008). Every fallback that fires
+during a conversion appears in the report as LOSSY.
 
 ### 3.4 Custom maps (Q6)
 
 Users can create/edit their own maps (TOML, same schema as built-ins) stored
 in the OS app-data directory, with import/export for sharing. Built-in maps
-are read-only and embedded in the binary.
+are read-only and embedded in the binary, and their ids are reserved
+(ADR-009). User maps work like built-ins everywhere: as source and target, for
+reassigning, in the coverage check and in the detection hint.
 
 ---
 

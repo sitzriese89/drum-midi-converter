@@ -1,7 +1,7 @@
-//! Full conversion binding (`drum_map::midi::convert_by_id`).
+//! Full conversion binding (`drum_map::midi::convert_by_id_in`).
 //!
-//! Input: SMF bytes, source/target map ids and per-note overrides for
-//! unmapped AND lossy notes (ADR-004, SPEC §4.3). Output: the converted SMF
+//! Input: SMF bytes, source/target map ids, per-note overrides for
+//! unmapped AND lossy notes (ADR-004, SPEC §4.3) and the user's own maps. Output: the converted SMF
 //! bytes plus the report (SPEC §4.2/§4.3). All logic stays in the core;
 //! this module only moves values across the WASM boundary. The
 //! plain-Rust `*_inner` function is what the unit tests exercise (it runs
@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use crate::to_js;
+use crate::{maps_with, to_js};
 
 /// What to do with one unmapped note (ADR-004), as the UI sends it:
 /// `{ "kind": "keep" }`, `{ "kind": "drop" }` or `{ "kind": "reassign",
@@ -38,7 +38,8 @@ pub struct ConvertResult {
 ///
 /// `per_note` is `null` or an object `{ "56": { "kind": "drop" }, … }` of
 /// per-note overrides; notes without an entry keep their note number
-/// (ADR-004). Returns `{ midi: Uint8Array, report: Report }`. Throws a JS
+/// (ADR-004). The ids name built-in maps or maps in `user_maps` (TOML
+/// texts). Returns `{ midi: Uint8Array, report: Report }`. Throws a JS
 /// `Error` for invalid SMF data or an unknown map id.
 #[wasm_bindgen]
 pub fn convert_midi(
@@ -46,6 +47,7 @@ pub fn convert_midi(
     from_id: &str,
     to_id: &str,
     per_note: Option<JsValue>,
+    user_maps: Option<Vec<String>>,
 ) -> Result<JsValue, JsError> {
     let inputs: Option<HashMap<String, OverrideInput>> = match per_note {
         Some(value) if !value.is_null() && !value.is_undefined() => {
@@ -53,7 +55,7 @@ pub fn convert_midi(
         }
         _ => None,
     };
-    let result = convert_midi_inner(midi_bytes, from_id, to_id, inputs.as_ref())
+    let result = convert_midi_inner(midi_bytes, from_id, to_id, inputs.as_ref(), user_maps)
         .map_err(|e| JsError::new(&e))?;
     to_js(&result)
 }
@@ -63,6 +65,7 @@ fn convert_midi_inner(
     from_id: &str,
     to_id: &str,
     per_note: Option<&HashMap<String, OverrideInput>>,
+    user_maps: Option<Vec<String>>,
 ) -> Result<ConvertResult, String> {
     let mut options = drum_map::ConvertOptions::default();
     if let Some(inputs) = per_note {
@@ -82,12 +85,8 @@ fn convert_midi_inner(
             .collect::<Result<HashMap<u8, drum_map::Resolution>, String>>()?;
     }
     let (midi, report) =
-        drum_map::convert_by_id(midi_bytes, from_id, to_id, &options).map_err(|e| match e {
-            drum_map::midi::MidiError::UnknownMap { id } => {
-                format!("unknown map id \"{id}\" in the embedded catalog")
-            }
-            other => other.to_string(),
-        })?;
+        drum_map::convert_by_id_in(midi_bytes, &maps_with(user_maps)?, from_id, to_id, &options)
+            .map_err(|e| e.to_string())?;
     Ok(ConvertResult {
         midi: midi.into_boxed_slice(),
         report,
@@ -106,7 +105,7 @@ fn parse_note_key(key: &str) -> Result<u8, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::drum_smf;
+    use crate::test_support::{drum_smf, user_maps};
 
     fn overrides(pairs: &[(&str, OverrideInput)]) -> HashMap<String, OverrideInput> {
         pairs
@@ -117,7 +116,7 @@ mod tests {
 
     #[test]
     fn happy_path_converts_and_reports() {
-        let result = convert_midi_inner(&drum_smf(), "gm", "ggd-invasion", None).unwrap();
+        let result = convert_midi_inner(&drum_smf(), "gm", "ggd-invasion", None, None).unwrap();
         let kick = result
             .report
             .rows
@@ -133,22 +132,22 @@ mod tests {
 
     #[test]
     fn unknown_map_id_is_a_named_error() {
-        let err = convert_midi_inner(&drum_smf(), "gm", "no-such-map", None).unwrap_err();
+        let err = convert_midi_inner(&drum_smf(), "gm", "no-such-map", None, None).unwrap_err();
         assert!(err.contains("unknown map id \"no-such-map\""), "{err}");
-        let err = convert_midi_inner(&drum_smf(), "no-such-map", "gm", None).unwrap_err();
+        let err = convert_midi_inner(&drum_smf(), "no-such-map", "gm", None, None).unwrap_err();
         assert!(err.contains("no-such-map"), "{err}");
     }
 
     #[test]
     fn invalid_smf_is_an_error() {
-        assert!(convert_midi_inner(&[0u8; 4], "gm", "ggd-invasion", None).is_err());
+        assert!(convert_midi_inner(&[0u8; 4], "gm", "ggd-invasion", None, None).is_err());
     }
 
     #[test]
     fn per_note_drop_override_applies() {
         let per_note = overrides(&[("56", OverrideInput::Drop)]);
         let result =
-            convert_midi_inner(&drum_smf(), "gm", "ggd-invasion", Some(&per_note)).unwrap();
+            convert_midi_inner(&drum_smf(), "gm", "ggd-invasion", Some(&per_note), None).unwrap();
         let cowbell = result
             .report
             .rows
@@ -166,7 +165,7 @@ mod tests {
         // must still win (SPEC §4.3: overrides for unmapped AND lossy rows).
         let per_note = overrides(&[("36", OverrideInput::Reassign { note: 60 })]);
         let result =
-            convert_midi_inner(&drum_smf(), "gm", "ggd-invasion", Some(&per_note)).unwrap();
+            convert_midi_inner(&drum_smf(), "gm", "ggd-invasion", Some(&per_note), None).unwrap();
         let kick = result
             .report
             .rows
@@ -176,6 +175,22 @@ mod tests {
         assert_eq!(kick.target_note, Some(60));
         assert!(result.midi.contains(&60));
         assert!(!result.midi.contains(&24));
+    }
+
+    #[test]
+    fn a_user_map_converts_as_source_and_as_target() {
+        let result = convert_midi_inner(&drum_smf(), "gm", "my-kit", None, user_maps()).unwrap();
+        let targets: Vec<_> = result.report.rows.iter().map(|r| r.target_note).collect();
+        assert_eq!(targets, [Some(60), Some(61)]);
+        assert_eq!(
+            result.report.rows[0].target_name.as_deref(),
+            Some("My Kick")
+        );
+        // And back: the converted file as the source.
+        let back = convert_midi_inner(&result.midi, "my-kit", "gm", None, user_maps()).unwrap();
+        assert_eq!(back.report.rows[0].source_name, "My Kick");
+        let targets: Vec<_> = back.report.rows.iter().map(|r| r.target_note).collect();
+        assert_eq!(targets, [Some(36), Some(56)]);
     }
 
     #[test]

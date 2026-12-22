@@ -9,6 +9,10 @@
 //! [`EMBEDDED_MAPS`], and (if the generic fallback is wrong for some pair)
 //! a `data/overrides/<from>-to-<to>.toml` file plus an `EMBEDDED_OVERRIDES`
 //! entry.
+//!
+//! The user's own maps (SPEC §3.4) join the built-ins through
+//! [`catalog_with`]; the caller passes their TOML text, since the core does
+//! no filesystem access (ADR-002, ADR-009).
 
 use thiserror::Error;
 
@@ -53,6 +57,12 @@ pub enum CatalogError {
         file: &'static str,
         source: crate::overrides::OverrideError,
     },
+    #[error("failed to parse user map {position}: {source}")]
+    UserMap {
+        /// 1-based position in the list of user maps.
+        position: usize,
+        source: toml::de::Error,
+    },
     #[error("duplicate map id {id:?} in the catalog")]
     DuplicateId { id: String },
     #[error("override file {file} does not follow the <from>-to-<to>.toml naming convention")]
@@ -72,6 +82,35 @@ pub fn catalog() -> Result<Vec<DrumMap>, CatalogError> {
         maps.push(map);
     }
     Ok(maps)
+}
+
+/// The built-in maps followed by the user's own maps, given as TOML text in
+/// the built-in schema (SPEC §3.4, ADR-009).
+///
+/// Ids are unique across the result. A user map that doesn't parse, or whose
+/// id is already taken by a built-in or an earlier user map, is an error:
+/// skipping it here would hide it.
+pub fn catalog_with<S: AsRef<str>>(user_maps: &[S]) -> Result<Vec<DrumMap>, CatalogError> {
+    let mut maps = catalog()?;
+    for (index, text) in user_maps.iter().enumerate() {
+        let map = DrumMap::from_toml(text.as_ref()).map_err(|source| CatalogError::UserMap {
+            position: index + 1,
+            source,
+        })?;
+        if maps.iter().any(|m| m.id == map.id) {
+            return Err(CatalogError::DuplicateId { id: map.id });
+        }
+        maps.push(map);
+    }
+    Ok(maps)
+}
+
+/// True when `id` belongs to a built-in map (the id is the TOML file stem).
+/// User maps can't take these ids: built-ins are read-only (SPEC §3.4).
+pub fn is_builtin_id(id: &str) -> bool {
+    EMBEDDED_MAPS
+        .iter()
+        .any(|(file, _)| file.strip_suffix(".toml") == Some(id))
 }
 
 /// Look up one map by id from the embedded catalog.
@@ -146,6 +185,53 @@ mod tests {
     fn find_map_by_id() {
         assert!(find_map("gm").unwrap().is_some());
         assert!(find_map("no-such-map").unwrap().is_none());
+    }
+
+    const MY_KIT: &str = r#"
+        id = "my-kit"
+        name = "My Kit"
+        vendor = "Me"
+
+        [notes.60]
+        name = "Kick"
+        tag = "kick.1"
+    "#;
+
+    #[test]
+    fn catalog_with_appends_the_user_maps() {
+        let builtins = catalog().unwrap().len();
+        let maps = catalog_with(&[MY_KIT]).unwrap();
+        assert_eq!(maps.len(), builtins + 1);
+        assert_eq!(maps[0].id, "gm");
+        assert_eq!(maps[builtins].id, "my-kit");
+        assert_eq!(maps[builtins].used_notes(), vec![60]);
+        assert_eq!(catalog_with::<&str>(&[]).unwrap().len(), builtins);
+    }
+
+    #[test]
+    fn catalog_with_names_a_broken_user_map() {
+        let err = catalog_with(&[MY_KIT, "id = "]).unwrap_err().to_string();
+        assert!(err.contains("user map 2"), "{err}");
+    }
+
+    #[test]
+    fn catalog_with_refuses_a_taken_id() {
+        let as_gm = MY_KIT.replace("my-kit", "gm");
+        let err = catalog_with(&[as_gm.as_str()]).unwrap_err();
+        assert!(matches!(err, CatalogError::DuplicateId { id } if id == "gm"));
+        let err = catalog_with(&[MY_KIT, MY_KIT]).unwrap_err();
+        assert!(matches!(err, CatalogError::DuplicateId { id } if id == "my-kit"));
+    }
+
+    /// `is_builtin_id` goes by file stem, so stem and id must agree.
+    #[test]
+    fn builtin_ids_are_the_file_stems() {
+        for ((file, _), map) in EMBEDDED_MAPS.iter().zip(catalog().unwrap()) {
+            assert_eq!(*file, format!("{}.toml", map.id));
+            assert!(is_builtin_id(&map.id));
+        }
+        assert!(!is_builtin_id("my-kit"));
+        assert!(!is_builtin_id("gm.toml"));
     }
 
     #[test]

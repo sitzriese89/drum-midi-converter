@@ -24,6 +24,12 @@ fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, JsError> {
         .map_err(|error| JsError::new(&error.to_string()))
 }
 
+/// The maps a call can name by id: the built-ins plus the user's own maps,
+/// passed as TOML text with each call (ADR-009).
+fn maps_with(user_maps: Option<Vec<String>>) -> Result<Vec<drum_map::DrumMap>, String> {
+    drum_map::catalog_with(&user_maps.unwrap_or_default()).map_err(|e| e.to_string())
+}
+
 /// The TS types of the values serialized with `to_js` above: plain objects
 /// matching the Rust structs field for field (serde renames to camelCase is
 /// NOT used — the field names match the core's report model, snake_case).
@@ -32,7 +38,7 @@ fn to_js<T: serde::Serialize>(value: &T) -> Result<JsValue, JsError> {
 /// generated-types step is deferred; see docs/roadmap.md).
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &'static str = r#"
-/** One entry of the built-in catalog. */
+/** One map of the catalog: a built-in or a user map. */
 export interface MapInfo {
   /** Stable lowercase kebab-case id: `ggd-invasion`, `gm`. */
   id: string;
@@ -165,6 +171,26 @@ pub(crate) mod test_support {
         MidiMessage, Smf, Track, TrackEvent, TrackEventKind,
         num::{u4, u7, u15, u28},
     };
+
+    /// A user map as the frontend passes it: a kick on 60 and a cowbell on 61.
+    pub(crate) fn user_maps() -> Option<Vec<String>> {
+        Some(vec![
+            r#"
+                id = "my-kit"
+                name = "My Kit"
+                vendor = "Me"
+
+                [notes.60]
+                name = "My Kick"
+                tag = "kick.1"
+
+                [notes.61]
+                name = "My Cowbell"
+                tag = "percussion.cowbell"
+            "#
+            .to_owned(),
+        ])
+    }
 
     fn drum_channel() -> u4 {
         u4::new(9)
