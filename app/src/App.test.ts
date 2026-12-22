@@ -110,4 +110,29 @@ describe('App (web build)', () => {
     expect(await screen.findByTestId('coverage-unknown')).toHaveTextContent(/unknown/);
     expect(screen.queryByTestId('mismatch-warning')).toBeNull();
   });
+
+  it('keeps the report, the dropdown and the file name in step with the picks', async () => {
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() }),
+    );
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(App);
+    const select = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+    await waitFor(() => expect(select('Target map').options.length).toBeGreaterThan(1));
+    await pickFile('groove.mid', drumMidi());
+    await fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
+
+    const cowbell = () => screen.getByRole('combobox', { name: 'Override for note 56' });
+    await fireEvent.change(cowbell(), { target: { value: 'reassign:24' } });
+    await fireEvent.change(select('Target map'), { target: { value: 'sd3' } });
+
+    // No second click on Convert: the report is the new target's, the reassign is gone.
+    expect(screen.getByTestId('overrides-notice')).toHaveTextContent('note 56');
+    expect(screen.getByTestId('report-table')).not.toHaveTextContent('→ 24');
+    await fireEvent.click(screen.getByTestId('save'));
+    const anchor = anchorClick.mock.contexts[0] as HTMLAnchorElement;
+    const target = select('Target map').selectedOptions[0].textContent!.trim();
+    expect(anchor.download).toBe(`groove (${target}).mid`);
+  });
 });

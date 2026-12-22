@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   // The conversion flow (SPEC §4): file in, source/target dropdowns with detection hint and
   // mismatch warning, convert, table-first report with overrides, save + drag-out (Q13).
   // The map editor (SPEC §3.4, Q6) lives behind the "Map editor" tab.
@@ -20,7 +22,10 @@
   // maps (load, save, delete) reloads it, so the next conversion uses the current maps.
   void editor.load(listMaps());
   $effect(() => {
-    if (userMaps.revision >= 0) void converter.loadCatalog(userMaps.tomls);
+    if (userMaps.revision < 0) return;
+    const tomls = userMaps.tomls;
+    // Only the stored maps may re-run this, not the picks and results loadCatalog reads.
+    untrack(() => converter.loadCatalog(tomls));
   });
 
   // Desktop: native dialogs and drag-out (Tauri commands). Web (M4): a file input in,
@@ -28,9 +33,17 @@
   const desktop = isTauri();
   let fileInput = $state<HTMLInputElement>();
 
-  let outputName = $state('converted.mid');
   let draggingOver = $state(false);
-  let dragUrl = $state('');
+  // Back to empty with every new output: an older temp file must not be dragged again.
+  let dragUrl = $derived.by(() => {
+    void converter.converted;
+    return '';
+  });
+  // Named after the target the output was converted to.
+  const outputName = $derived.by(() => {
+    const base = converter.file?.name.replace(/\.midi?$/i, '') ?? 'converted';
+    return `${base} (${converter.convertedTo}).mid`.replace(/[/\\:*?"<>|]/g, '-');
+  });
 
   const hintMapName = $derived(
     converter.maps.find((m) => m.id === converter.hint?.map_id)?.name ??
@@ -44,7 +57,7 @@
     event.preventDefault();
     draggingOver = false;
     const file = event.dataTransfer?.files[0];
-    if (file) await converter.loadFile(await readMidiFile(file));
+    if (file) converter.loadFile(await readMidiFile(file));
   }
 
   function onDragOver(event: DragEvent) {
@@ -59,14 +72,7 @@
     event.dataTransfer?.setData('text/uri-list', dragUrl);
   }
 
-  function suggestName(): string {
-    const base = converter.file?.name.replace(/\.midi?$/i, '') ?? 'converted';
-    const to = converter.maps.find((m) => m.id === converter.toId)?.name ?? '';
-    return `${base} (${to}).mid`.replace(/[/\\:*?"<>|]/g, '-');
-  }
-
   async function onSave() {
-    outputName = suggestName();
     await converter.save(outputName);
   }
 </script>
@@ -112,7 +118,7 @@
           onchange={async (e) => {
             const input = e.currentTarget;
             const file = input.files?.[0];
-            if (file) await converter.loadFile(await readMidiFile(file));
+            if (file) converter.loadFile(await readMidiFile(file));
             // Let the same file be picked again after a change.
             input.value = '';
           }}
@@ -169,17 +175,19 @@
       <p class="error" role="alert">{converter.error}</p>
     {/if}
 
+    {#if converter.notice}
+      <p class="status" role="status" data-testid="overrides-notice">{converter.notice}</p>
+    {/if}
+
     {#if converter.report}
       <section class="report">
         <h2>Report</h2>
         <ReportTable
           rows={converter.report.rows}
+          defaultRows={converter.defaultRows}
           overrides={converter.overrides}
           targetNotes={converter.targetNotes}
-          onOverride={(note, choice) => {
-            converter.setOverride(note, choice);
-            converter.convert();
-          }}
+          onOverride={(note, choice) => converter.setOverride(note, choice)}
         />
         <div class="output">
           <button onclick={onSave} data-testid="save">
