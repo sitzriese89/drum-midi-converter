@@ -24,6 +24,8 @@ const FIXTURE_HITS: &[(u8, u8)] = &[
     (42, 70), // closed hat: 2 hits (LOSSY via documented fallback)
     (42, 70),
     (49, 110), // crash: 1 hit
+    (52, 105), // china: 1 hit (LOSSY, GM names it as a crash)
+    (55, 95),  // splash: 1 hit (LOSSY, likewise)
     (56, 80),  // cowbell: 1 hit (unmapped in ggd-invasion)
 ];
 
@@ -181,10 +183,10 @@ fn convert_writes_parseable_output() {
         stdout.contains("Wrote"),
         "should confirm the output file: {stdout}"
     );
-    // GM 36/38/42/49 -> Invasion 24/26/43/52; cowbell 56 kept as-is (default).
+    // GM 36/38/42/49/52/55 -> Invasion 24/26/43/52/65/73; cowbell 56 kept as-is (default).
     assert_eq!(
         drum_notes(&fs::read(&out).unwrap()),
-        vec![24, 26, 43, 52, 56]
+        vec![24, 26, 43, 52, 56, 65, 73]
     );
 }
 
@@ -248,7 +250,10 @@ fn unmapped_drop_removes_unmapped_notes() {
     ]);
     assert_success(&output);
     // Cowbell (56) gone; everything else converted.
-    assert_eq!(drum_notes(&fs::read(&out).unwrap()), vec![24, 26, 43, 52]);
+    assert_eq!(
+        drum_notes(&fs::read(&out).unwrap()),
+        vec![24, 26, 43, 52, 65, 73]
+    );
 }
 
 #[test]
@@ -271,7 +276,7 @@ fn unmapped_reassign_moves_unmapped_notes() {
     // Cowbell (56) reassigned to 60; everything else converted.
     assert_eq!(
         drum_notes(&fs::read(&out).unwrap()),
-        vec![24, 26, 43, 52, 60]
+        vec![24, 26, 43, 52, 60, 65, 73]
     );
 }
 

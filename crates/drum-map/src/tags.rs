@@ -61,6 +61,11 @@ impl ArticulationTag {
         }
     }
 
+    /// The dot-separated segments, family first.
+    pub(crate) fn segments(&self) -> &[String] {
+        &self.0
+    }
+
     /// Number of tag segments (specificity); `hihat.open.4` has 3.
     pub fn qualifiers(&self) -> usize {
         self.0.len()

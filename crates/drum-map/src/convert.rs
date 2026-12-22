@@ -2,23 +2,32 @@
 //!
 //! # Mapping resolution order (per source note)
 //!
-//! 1. **Exact tag match**: the source note's tag exists verbatim in the
-//!    target map.
-//! 2. **Per-pair override**: the override table maps the source tag to a
-//!    different target tag (see [`crate::overrides`]).
-//! 3. **Documented fallback rules** of the source map (SPEC §3.3): if the
-//!    rule's `to` tag exists in the target map, it fires. LOSSY.
-//! 4. **Generic parent-walk**: drop the last tag qualifier and re-check
-//!    steps 1-3 against the shorter tag; repeat down to the bare family
-//!    name. LOSSY.
+//! The source note's tag is looked up in the target map. If it isn't there,
+//! the converter searches outwards from it, fewest steps first (ADR-008).
+//! At every tag it reaches it checks the target map, then the per-pair
+//! override (see [`crate::overrides`]). The steps from a tag, in order:
+//!
+//! 1. The source map's own fallback rules.
+//! 2. The shared fallback table (see [`crate::fallback`]), same instrument.
+//! 3. The tag without its last segment.
+//! 4. Shared rules that carry the last segments over to a sibling
+//!    (`china.2.mute` -> `china.1.mute`).
+//!
+//! Only when no tag reached this way matches does the search go on to
+//! another instrument, and last to the bare family name. A tag is never
+//! visited twice, so rules may form cycles.
+//!
+//! Every match other than the source tag itself is LOSSY (ADR-005),
+//! per-pair overrides included.
 //!
 //! Unmapped notes pass through unchanged by default ([`Resolution::Keep`],
 //! ADR-004) and are recorded in the report.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+use crate::fallback::{FallbackTable, tag_number};
 use crate::map::DrumMap;
 use crate::overrides::OverrideTable;
 
@@ -79,91 +88,117 @@ pub struct MappedNote {
     pub target: u8,
     /// Target note display name.
     pub target_name: String,
-    /// `true` when the match is not exact (fallback rule or parent walk
-    /// fired) — reported as LOSSY.
+    /// `true` when the match is not the source tag itself — reported as
+    /// LOSSY.
     pub lossy: bool,
 }
 
-/// Result of one `resolve` attempt.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Resolve {
-    /// Mapped to a target note.
-    Mapped(MappedNote),
-    /// No mapping entry exists.
-    Unmapped,
-}
-
-/// Build the note-number -> note-number mapping for a map pair.
-///
-/// Resolution order per source note: exact tag, per-pair override,
-/// documented fallback rules, then the generic parent-walk. Notes whose tag
-/// never resolves are [`Resolve::Unmapped`].
+/// Build the note-number -> note-number mapping for a map pair, in the
+/// resolution order of the module docs. Notes whose tag never resolves have
+/// no entry.
 pub fn build_mapping(
     from: &DrumMap,
     to: &DrumMap,
     overrides: Option<&OverrideTable>,
 ) -> HashMap<u8, MappedNote> {
-    let mut mapping = HashMap::new();
-    for (&note, entry) in &from.notes {
-        if let Resolve::Mapped(mapped) = resolve(from, to, overrides, &entry.tag, 0) {
-            mapping.insert(note, mapped);
-        }
-    }
-    mapping
+    build_mapping_with(from, to, overrides, FallbackTable::shared())
 }
 
-/// Build a `MappedNote` for a resolved target note (single construction site).
-fn mapped_note(to: &DrumMap, target: u8, lossy: bool) -> MappedNote {
-    MappedNote {
-        target,
-        target_name: to.note(target).map(|e| e.name.clone()).unwrap_or_default(),
-        lossy,
-    }
-}
-
-/// Resolve one source articulation tag against the target map.
-///
-/// `depth` counts parent-walk steps: any match found after at least one
-/// fallback firing is lossy (ADR-005).
-fn resolve(
+fn build_mapping_with(
     from: &DrumMap,
     to: &DrumMap,
     overrides: Option<&OverrideTable>,
-    tag: &ArticulationTag,
-    depth: usize,
-) -> Resolve {
-    let lossy = depth > 0;
-    // 1. Exact tag match.
-    if let Some(target) = to.note_for_tag(tag) {
-        return Resolve::Mapped(mapped_note(to, target, lossy));
-    }
-    // 2. Per-pair override (tag -> different tag), then re-check exactly.
-    if let Some(target) = overrides
-        .and_then(|o| o.get(tag))
-        .and_then(|t| to.note_for_tag(t))
-    {
-        return Resolve::Mapped(mapped_note(to, target, lossy));
-    }
-    // 3. Documented fallback rules of the source map (SPEC §3.3).
-    if let Some(fallback) = &from.fallback {
-        for rule in &fallback.rules {
-            if &rule.from == tag && to.note_for_tag(&rule.to).is_some() {
-                return mapped_lossy(to, &rule.to);
-            }
-        }
-    }
-    // 4. Generic parent-walk: drop the last qualifier and re-check.
-    if let Some(parent) = tag.parent() {
-        return resolve(from, to, overrides, &parent, depth + 1);
-    }
-    Resolve::Unmapped
+    shared: &FallbackTable,
+) -> HashMap<u8, MappedNote> {
+    let search = Search {
+        from,
+        to,
+        overrides,
+        shared,
+        max_number: to
+            .notes
+            .values()
+            .flat_map(|entry| entry.tag.segments())
+            .filter_map(|segment| tag_number(segment))
+            .max()
+            .unwrap_or(0),
+    };
+    from.notes
+        .iter()
+        .filter_map(|(&note, entry)| Some((note, search.resolve(&entry.tag)?)))
+        .collect()
 }
 
-/// Map a lossy tag match to its target note.
-fn mapped_lossy(to: &DrumMap, tag: &ArticulationTag) -> Resolve {
-    to.note_for_tag(tag)
-        .map(|target| Resolve::Mapped(mapped_note(to, target, true)))
-        .unwrap_or(Resolve::Unmapped)
+/// The search for one map pair.
+struct Search<'a> {
+    from: &'a DrumMap,
+    to: &'a DrumMap,
+    overrides: Option<&'a OverrideTable>,
+    shared: &'a FallbackTable,
+    /// Highest number in the target's tags; counting up past it is useless.
+    max_number: i64,
+}
+
+impl Search<'_> {
+    /// Find the target note for a source tag, `None` when it is unmapped.
+    fn resolve(&self, tag: &ArticulationTag) -> Option<MappedNote> {
+        let mut seen: HashSet<ArticulationTag> = HashSet::new();
+        let mut queue = VecDeque::from([tag.clone()]);
+        // Steps held back until the queue runs dry: other instruments, then
+        // bare family names.
+        let mut other: Vec<ArticulationTag> = Vec::new();
+        let mut bare: Vec<ArticulationTag> = Vec::new();
+        loop {
+            while let Some(current) = queue.pop_front() {
+                if seen.contains(&current) {
+                    continue;
+                }
+                if let Some(target) = self.target_note(&current) {
+                    return Some(self.mapped_note(target, tag));
+                }
+                if let Some(fallback) = &self.from.fallback {
+                    let rules = fallback.rules.iter().filter(|r| r.from == current);
+                    queue.extend(rules.map(|r| r.to.clone()));
+                }
+                let shared = self.shared.substitutes(&current, self.max_number);
+                queue.extend(shared.exact);
+                match current.parent() {
+                    Some(parent) if parent.qualifiers() == 1 => bare.push(parent),
+                    Some(parent) => queue.push_back(parent),
+                    None => {}
+                }
+                queue.extend(shared.carried);
+                other.extend(shared.otherwise);
+                seen.insert(current);
+            }
+            let next = if other.is_empty() {
+                &mut bare
+            } else {
+                &mut other
+            };
+            if next.is_empty() {
+                return None;
+            }
+            queue.extend(next.drain(..));
+        }
+    }
+
+    /// The target note for one tag: the tag itself, else its override.
+    fn target_note(&self, tag: &ArticulationTag) -> Option<u8> {
+        self.to.note_for_tag(tag).or_else(|| {
+            let overridden = self.overrides?.get(tag)?;
+            self.to.note_for_tag(overridden)
+        })
+    }
+
+    fn mapped_note(&self, target: u8, source: &ArticulationTag) -> MappedNote {
+        let entry = &self.to.notes[&target];
+        MappedNote {
+            target,
+            target_name: entry.name.clone(),
+            lossy: &entry.tag != source,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -185,7 +220,10 @@ mod tests {
         let from = map("a", &[("Rimshot", 38, "snare.rimshot")]);
         let to = map(
             "b",
-            &[("Side Stick", 37, "snare"), ("Center", 40, "snare.center")],
+            &[
+                ("Snare", 37, "snare"),
+                ("Side Stick", 40, "snare.sidestick"),
+            ],
         );
         let ovl = OverrideTable::parse_for(
             r#"
@@ -193,7 +231,7 @@ mod tests {
             to = "b"
             [[rules]]
             from = "snare.rimshot"
-            to = "snare.center"
+            to = "snare.sidestick"
         "#,
             "a",
             "b",
@@ -202,7 +240,8 @@ mod tests {
         let m = build_mapping(&from, &to, Some(&ovl));
         // Without override the parent walk would land on bare `snare` (37).
         assert_eq!(m[&38].target, 40);
-        assert!(!m[&38].lossy);
+        // An override picks a different articulation, so it is LOSSY (ADR-008).
+        assert!(m[&38].lossy);
     }
 
     #[test]
@@ -256,6 +295,152 @@ mod tests {
         let to = map("b", &[("Snare", 40, "snare")]);
         let m = build_mapping(&from, &to, None);
         assert!(!m.contains_key(&56));
+    }
+
+    /// Target tag and LOSSY flag for a single source tag.
+    fn resolve(source: &str, target: &[&str], table: &FallbackTable) -> Option<(String, bool)> {
+        resolve_with_rules(source, target, &[], table)
+    }
+
+    fn resolve_with_rules(
+        source: &str,
+        target: &[&str],
+        map_rules: &[(&str, &str)],
+        table: &FallbackTable,
+    ) -> Option<(String, bool)> {
+        let mut from = map("a", &[("Source", 1, source)]);
+        from.fallback = Some(crate::map::FallbackSection {
+            rules: map_rules
+                .iter()
+                .map(|(from, to)| crate::map::FallbackRule {
+                    from: t(from),
+                    to: t(to),
+                })
+                .collect(),
+        });
+        let entries: Vec<(&str, u8, &str)> =
+            (1u8..).zip(target).map(|(n, tag)| ("T", n, *tag)).collect();
+        let to = map("b", &entries);
+        let mapping = build_mapping_with(&from, &to, None, table);
+        let hit = mapping.get(&1)?;
+        Some((to.notes[&hit.target].tag.to_string(), hit.lossy))
+    }
+
+    fn shared(source: &str, target: &[&str]) -> Option<String> {
+        resolve(source, target, FallbackTable::shared()).map(|(tag, _)| tag)
+    }
+
+    #[test]
+    fn fallbacks_chain_and_are_lossy() {
+        assert_eq!(
+            resolve("tom.rack.3", &["tom.rack.1"], FallbackTable::shared()),
+            Some(("tom.rack.1".into(), true))
+        );
+        // The nearest drum wins, whichever way the numbers go.
+        for (source, target, expected) in [
+            ("tom.rack.3", ["tom.rack.1", "tom.rack.2"], "tom.rack.2"),
+            ("tom.rack.3", ["tom.rack.1", "tom.rack.4"], "tom.rack.4"),
+            ("tom.floor.6", ["tom.rack.1", "tom.floor.2"], "tom.floor.2"),
+            (
+                "hihat.open.1",
+                ["hihat.open.2", "hihat.open.4"],
+                "hihat.open.2",
+            ),
+            (
+                "hihat.open.5.tip",
+                ["hihat.closed", "hihat.open.3"],
+                "hihat.open.3",
+            ),
+            // Two crashes that alternate still do on a kit with two crashes.
+            ("crash.3", ["crash.1", "crash.2"], "crash.1"),
+            ("crash.4", ["crash.1", "crash.2"], "crash.2"),
+        ] {
+            assert_eq!(
+                shared(source, &target).as_deref(),
+                Some(expected),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_instrument_comes_before_another_one() {
+        for (source, target, expected) in [
+            ("china.2", ["crash.2", "china.1"], "china.1"),
+            ("splash.2.mute", ["crash.2.mute", "splash.1"], "splash.1"),
+            ("china.1", ["crash.1", "crash.chinese"], "crash.chinese"),
+            ("stack.1", ["crash.1", "china.1"], "china.1"),
+            ("tom.floor.2", ["tom.rack.1", "tom.floor.1"], "tom.floor.1"),
+            // Another instrument is still better than nothing, and keeps the
+            // articulation where the target has it.
+            ("china.2.mute", ["crash.2", "crash.2.mute"], "crash.2.mute"),
+            ("bell.2", ["crash.1", "ride.bell"], "ride.bell"),
+        ] {
+            assert_eq!(
+                shared(source, &target).as_deref(),
+                Some(expected),
+                "{source}"
+            );
+        }
+        // No drum stands in for one of the core instruments.
+        assert_eq!(shared("ride.1", &["crash.1", "hihat.closed"]), None);
+    }
+
+    #[test]
+    fn a_muted_hit_stays_on_its_cymbal_else_stays_muted() {
+        assert_eq!(
+            shared("crash.3.mute", &["crash.3", "crash.1.mute"]).as_deref(),
+            Some("crash.3")
+        );
+        assert_eq!(
+            shared("crash.3.mute", &["crash.1", "crash.1.mute"]).as_deref(),
+            Some("crash.1.mute")
+        );
+    }
+
+    #[test]
+    fn map_rules_win_over_the_shared_table_and_chain_with_it() {
+        let table = FallbackTable::shared();
+        let target = ["crash.1", "china.1", "splash.1"];
+        assert_eq!(shared("china.2", &target).as_deref(), Some("china.1"));
+        let hit = resolve_with_rules("china.2", &target, &[("china.2", "splash.1")], table);
+        assert_eq!(hit, Some(("splash.1".into(), true)));
+        // The rule's own target is missing: the shared table goes on from it.
+        let hit = resolve_with_rules("clap.1", &target, &[("clap.1", "splash.3")], table);
+        assert_eq!(hit, Some(("splash.1".into(), true)));
+    }
+
+    #[test]
+    fn cycles_end() {
+        let table = FallbackTable::parse(
+            r#"
+            [[rules]]
+            from = "kick.1"
+            to = ["kick.2"]
+            [[rules]]
+            from = "kick.2"
+            to = ["kick.1", "kick.3"]
+            [[rules]]
+            from = "kick.3"
+            to = ["kick.2"]
+            otherwise = ["snare.1"]
+            [[rules]]
+            from = "snare.1"
+            to = ["snare.2"]
+            otherwise = ["kick.1"]
+        "#,
+        )
+        .unwrap();
+        assert_eq!(resolve("kick.1", &["clap.1"], &table), None);
+        // A match behind the cycle is still found.
+        let hit = resolve("kick.1", &["clap.1", "snare.2"], &table);
+        assert_eq!(hit, Some(("snare.2".into(), true)));
+        // The same for cycles in a map's own rules.
+        let rules = [("clap.1", "shaker.1"), ("shaker.1", "clap.1")];
+        assert_eq!(
+            resolve_with_rules("clap.1", &["kick.1"], &rules, &table),
+            None
+        );
     }
 
     #[test]

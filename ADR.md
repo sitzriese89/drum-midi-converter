@@ -65,6 +65,44 @@ Parsing/serialization via `midly`. SMF format type, tempo map, time
 signatures, markers and all non-note events are preserved; only note events
 on converted drum tracks change.
 
+## ADR-008 — One shared, chaining fallback table (amends ADR-005)
+
+Fallback rules used to live in each source map and did not chain, so
+ordinary kit pieces stayed unmapped although the target had a close one, and
+every new or user-made map needed its own copy of the rules. Now one table,
+`data/fallbacks.toml`, applies to every source map.
+
+- **Search.** From the source tag outwards, fewest steps first; list order
+  settles ties. Each tag is visited once, so cycles are harmless. Other
+  instruments (`otherwise` in the table) are tried only when nothing on the
+  same instrument matches, and the bare family name last.
+- **A map's own rules** are still possible and are tried before the shared
+  ones for the same tag. They are for quirks of that map's layout only.
+- **Order inside a family.** The nearest number, the lower one on a tie:
+  toms and hi-hat openness are scales. Crashes, chinas, splashes and stacks
+  are not; they step down by two first (3 → 1, 4 → 2), so a part that
+  alternates between two cymbals still does on a kit with only two.
+- **GM names.** `crash.chinese` and `crash.splash` are a china and a splash,
+  and the pitched toms are rack and floor toms. Both directions count as the
+  same instrument.
+- **Mutes** stay on their cymbal if the target has it, muted or not;
+  otherwise they stay muted on the substitute.
+- **Rimshot → center**, not side stick: it is the loud backbeat, and a side
+  stick is a quiet click.
+- **Between instruments:** china → crash, splash → crash, stack → china →
+  crash (a stack is short and trashy), bell → ride bell, floor tom ↔ rack
+  tom. An aux hat is a hi-hat: the main hat at the same openness is as close
+  as a neighbouring stroke on the aux hat. Kick, snare, hi-hat, ride and
+  crash have no substitute on another instrument, and percussion has none at
+  all: unmapped (ADR-004) is more honest than a different drum.
+- **LOSSY** is every match other than the source tag itself. That now
+  includes per-pair overrides, which were reported as exact: an override
+  picks a better substitute, but still a different articulation.
+
+Rationale: a new map costs only its tags again (ADR-001), user maps get the
+same quality as built-in ones, and each musical choice is made once, in
+data.
+
 ## ADR-009 — User maps are passed to the core with every call (Q6)
 
 The core and the WASM module keep no state and read no files (ADR-002), so

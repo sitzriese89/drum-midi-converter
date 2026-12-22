@@ -97,8 +97,10 @@ generic rule gives the wrong answer.
 When the target map has no exact tag, a documented per-family fallback fires,
 e.g. collapse hi-hat openness levels to the nearest available
 (`hihat.open.4` → `hihat.open.3` if only three levels exist), rimshot →
-sidestick, cross-stick → center hit, etc. Every fallback that fires during a
-conversion appears in the report as LOSSY.
+center hit, china → crash, etc. The fallbacks are one shared table for all
+source maps, `data/fallbacks.toml`; they chain, and stay on the same
+instrument as long as the target has it (ADR-008). Every fallback that fires
+during a conversion appears in the report as LOSSY.
 
 ### 3.4 Custom maps (Q6)
 
