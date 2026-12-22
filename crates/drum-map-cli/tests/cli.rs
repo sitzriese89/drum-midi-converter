@@ -315,6 +315,102 @@ fn unknown_map_id_fails_with_clear_message() {
     );
 }
 
+/// A user map: kick, snare and cowbell on 60, 61 and 62.
+const MY_KIT: &str = r#"
+id = "my-kit"
+name = "My Kit"
+vendor = "Me"
+
+[notes.60]
+name = "My Kick"
+tag = "kick.1"
+
+[notes.61]
+name = "My Snare"
+tag = "snare.center"
+
+[notes.62]
+name = "My Cowbell"
+tag = "percussion.cowbell"
+"#;
+
+/// Convert `input` and return the drum notes of the output.
+fn convert_notes(dir: &TempDir, input: &Path, from: &str, to: &str) -> Vec<u8> {
+    let out = dir.path("converted.mid");
+    let output = run(&[
+        input.to_str().unwrap(),
+        "--from",
+        from,
+        "--to",
+        to,
+        "-o",
+        out.to_str().unwrap(),
+    ]);
+    assert_success(&output);
+    drum_notes(&fs::read(&out).unwrap())
+}
+
+#[test]
+fn a_map_file_works_as_source_and_as_target() {
+    let dir = TempDir::new("map-file");
+    let map = dir.path("My Kit.TOML");
+    fs::write(&map, MY_KIT).unwrap();
+    let map = map.to_str().unwrap();
+
+    let gm = dir.path("gm.mid");
+    fs::write(&gm, drum_smf(&[(36, 100), (38, 90), (56, 80)])).unwrap();
+    assert_eq!(convert_notes(&dir, &gm, "gm", map), vec![60, 61, 62]);
+
+    let mine = dir.path("mine.mid");
+    fs::write(&mine, drum_smf(&[(60, 100), (61, 90), (62, 80)])).unwrap();
+    assert_eq!(convert_notes(&dir, &mine, map, "gm"), vec![36, 38, 56]);
+}
+
+/// A path is explicit: the file is used, not the built-in with the same id.
+#[test]
+fn a_map_file_with_a_builtin_id_is_used_as_given() {
+    let dir = TempDir::new("map-file-id");
+    let map = dir.path("gm.toml");
+    fs::write(&map, MY_KIT.replace("my-kit", "gm")).unwrap();
+    let input = dir.path("in.mid");
+    fs::write(&input, drum_smf(&[(36, 100)])).unwrap();
+    let notes = convert_notes(&dir, &input, "gm", map.to_str().unwrap());
+    assert_eq!(notes, vec![60]);
+}
+
+#[test]
+fn a_missing_or_broken_map_file_fails_with_clear_message() {
+    let dir = TempDir::new("map-file-broken");
+    let input = write_fixture(&dir, "in.mid");
+    let missing = dir.path("missing.toml");
+    let broken = dir.path("broken.toml");
+    fs::write(&broken, MY_KIT.replace("[notes.62]", "[notes.262]")).unwrap();
+    for (map, expected) in [
+        (&missing, "failed to read map file"),
+        (&broken, "invalid MIDI note key"),
+    ] {
+        let map = map.to_str().unwrap();
+        for (from, to) in [(map, "gm"), ("gm", map)] {
+            let out = dir.path("out.mid");
+            let output = run(&[
+                input.to_str().unwrap(),
+                "--from",
+                from,
+                "--to",
+                to,
+                "-o",
+                out.to_str().unwrap(),
+            ]);
+            let stderr = assert_failure(&output);
+            assert!(
+                stderr.contains(expected) && stderr.contains(map),
+                "should name the file and the problem: {stderr}"
+            );
+            assert!(!out.exists(), "nothing is written on an error");
+        }
+    }
+}
+
 #[test]
 fn non_midi_input_fails_with_clear_message() {
     let dir = TempDir::new("non-midi");
