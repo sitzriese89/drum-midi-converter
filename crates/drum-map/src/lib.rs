@@ -9,7 +9,7 @@
 //! - [`convert`] (`convert`): tag matching engine + [`Resolution`]
 //! - [`midi::convert`]: SMF bytes in, converted SMF bytes + [`Report`] out
 //! - [`detect::detect`]: ranked source-map hints
-//! - [`catalog`]: embedded built-in maps
+//! - [`catalog`]: embedded built-in maps, extended with user maps
 
 pub mod catalog;
 pub mod convert;
@@ -23,10 +23,10 @@ pub mod tags;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
 
-pub use catalog::{CatalogError, catalog, find_map};
+pub use catalog::{CatalogError, catalog, catalog_with, find_map};
 pub use convert::{ConvertOptions, Resolution};
 pub use map::{DrumMap, FallbackRuleInput, MAP_ID_MAX_LEN, MapIssue, NoteInput, valid_map_id};
-pub use midi::{convert, convert_by_id};
+pub use midi::{convert, convert_by_id, convert_by_id_in, convert_maps};
 pub use overrides::OverrideTable;
 pub use report::Report;
 pub use tags::ArticulationTag;

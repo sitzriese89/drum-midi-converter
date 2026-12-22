@@ -35,7 +35,7 @@ pub enum MidiError {
     Parse(#[from] midly::Error),
     #[error("failed to serialize SMF: {0}")]
     Write(#[from] std::io::Error),
-    #[error("unknown map id {id:?} in the embedded catalog")]
+    #[error("unknown map id {id:?}")]
     UnknownMap { id: String },
     #[error("catalog error: {0}")]
     Catalog(#[from] crate::catalog::CatalogError),
@@ -312,29 +312,52 @@ pub fn convert(
     Ok((bytes, report))
 }
 
-/// Id-based convenience wrapper around [`convert`] (SPEC §4.2).
-///
-/// Resolves `from_id` and `to_id` from the embedded catalog, along with the
-/// pair's override table if one exists. Errors name the unknown map id.
+/// [`convert`] with the override table of the pair, if there is one. Override
+/// tables go by map id.
+pub fn convert_maps(
+    smf_bytes: &[u8],
+    from: &DrumMap,
+    to: &DrumMap,
+    options: &ConvertOptions,
+) -> Result<(Vec<u8>, Report), MidiError> {
+    let overrides = crate::catalog::override_tables()?
+        .into_iter()
+        .find(|t| t.from == from.id && t.to == to.id);
+    convert(smf_bytes, from, to, overrides.as_ref(), options)
+}
+
+/// Id-based convenience wrapper around [`convert_maps`] (SPEC §4.2) for the
+/// built-in maps. Errors name the unknown map id.
 pub fn convert_by_id(
     smf_bytes: &[u8],
     from_id: &str,
     to_id: &str,
     options: &ConvertOptions,
 ) -> Result<(Vec<u8>, Report), MidiError> {
-    let maps = crate::catalog::catalog()?;
+    convert_by_id_in(
+        smf_bytes,
+        &crate::catalog::catalog()?,
+        from_id,
+        to_id,
+        options,
+    )
+}
+
+/// [`convert_by_id`] over a given set of maps, e.g. the built-ins plus the
+/// user's own ([`crate::catalog::catalog_with`]).
+pub fn convert_by_id_in(
+    smf_bytes: &[u8],
+    maps: &[DrumMap],
+    from_id: &str,
+    to_id: &str,
+    options: &ConvertOptions,
+) -> Result<(Vec<u8>, Report), MidiError> {
     let find = |id: &str| {
         maps.iter()
             .find(|m| m.id == id)
-            .cloned()
             .ok_or_else(|| MidiError::UnknownMap { id: id.to_owned() })
     };
-    let from = find(from_id)?;
-    let to = find(to_id)?;
-    let overrides = crate::catalog::override_tables()?
-        .into_iter()
-        .find(|t| t.from == from_id && t.to == to_id);
-    convert(smf_bytes, &from, &to, overrides.as_ref(), options)
+    convert_maps(smf_bytes, find(from_id)?, find(to_id)?, options)
 }
 
 #[cfg(test)]
