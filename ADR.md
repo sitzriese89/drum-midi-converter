@@ -64,3 +64,17 @@ v1.x feature needing per-library data and a curve UI.
 Parsing/serialization via `midly`. SMF format type, tempo map, time
 signatures, markers and all non-note events are preserved; only note events
 on converted drum tracks change.
+
+## ADR-010 — Release builds are unsigned for now (Q12)
+
+A `v*` tag builds the desktop app and the CLI and attaches them to a draft
+GitHub release, which a person tries and publishes. The files carry no
+developer signature and are not notarized. The macOS app gets an ad-hoc
+signature, which needs no certificate: Apple silicon refuses downloaded apps
+without any signature.
+
+Rationale: signing needs paid developer accounts and secrets in the
+repository, and shouldn't hold up the first installable builds. The cost is
+a warning on Windows and macOS at the first start; the README says what it
+looks like. Signing can be added to the build job later without changing the
+rest of the workflow.

@@ -32,7 +32,7 @@ How the pieces fit:
   user maps differ (ADR-002).
 - CI (`.github/workflows/ci.yml`) runs the checks from [AGENTS.md](AGENTS.md) on Linux and
   clippy plus tests for the whole workspace, Tauri included, on Windows. `web.yml` deploys the
-  web build to GitHub Pages on `v*` tags.
+  web build to GitHub Pages on `v*` tags; `release.yml` builds the desktop app and the CLI.
 
 > **`LNK1104: cannot open file ...` while linking on Windows?** The build path is too long for
 > the linker. Clone to a short path or set `CARGO_TARGET_DIR` to a short folder.
@@ -83,6 +83,24 @@ Prefer fixing the tags. Only when the generic tag matching is wrong for one pair
 
 One issue per PR, with `Fixes #n` in the body. Run the checks in AGENTS.md before pushing. A PR
 that finishes a roadmap item sets its Status row in `docs/roadmap.md`.
+
+## How to release
+
+1. In a PR, set the new version in `Cargo.toml` (`[workspace.package]`) and in
+   `app/package.json`, and run `cargo check` to update `Cargo.lock`. The Tauri config has no
+   version of its own: it uses the one from Cargo. Check with
+   `node scripts/check-versions.mjs v0.2.0`.
+2. When it is merged, tag that commit on `main` and push the tag:
+   `git tag v0.2.0 && git push origin v0.2.0`. A tag like `v0.2.0-rc.1` makes a prerelease.
+3. The tag starts two workflows. `web.yml` deploys the web build right away. `release.yml`
+   first checks that the tag and all versions agree, then builds for Windows, macOS and Linux
+   and attaches the files to a **draft** release.
+4. Download the files from the draft, start at least one app by hand, edit the notes and
+   publish.
+
+To try the builds without a release, run the workflow by hand (Actions → Release → Run
+workflow) or open a PR that changes it: the files are then attached to the workflow run. The
+builds are unsigned (ADR-010); README says what users see.
 
 ## Working with AI coding agents
 
