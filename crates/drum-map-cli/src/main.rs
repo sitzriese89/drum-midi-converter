@@ -3,12 +3,14 @@
 //! stdout carries report/list output only; every error goes to stderr with a
 //! non-zero exit code.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::Parser;
 
+use drum_map::DrumMap;
 use drum_map::convert::ConvertOptions;
+use drum_map::midi::MidiError;
 use drum_map::report::Report;
 
 #[derive(Parser)]
@@ -20,11 +22,11 @@ use drum_map::report::Report;
 struct Args {
     /// Input .mid file
     input: Option<PathBuf>,
-    /// Source map id (e.g. ggd-invasion)
-    #[arg(long)]
+    /// Source map: a built-in id (e.g. ggd-invasion) or a path to a .toml map file
+    #[arg(long, value_name = "ID|FILE.toml")]
     from: Option<String>,
-    /// Target map id (e.g. sd3)
-    #[arg(long)]
+    /// Target map: a built-in id (e.g. sd3) or a path to a .toml map file
+    #[arg(long, value_name = "ID|FILE.toml")]
     to: Option<String>,
     /// Output .mid file
     #[arg(short, long)]
@@ -75,14 +77,13 @@ fn main() -> anyhow::Result<()> {
     let input = args.input.as_deref().ok_or_else(|| {
         anyhow::anyhow!("no input file given: pass a .mid file, or use --list-maps")
     })?;
-    let from = args
-        .from
-        .as_deref()
-        .ok_or_else(|| anyhow::anyhow!("missing --from <map-id> (see --list-maps)"))?;
+    let from = args.from.as_deref().ok_or_else(|| {
+        anyhow::anyhow!("missing --from <map-id or .toml file> (see --list-maps)")
+    })?;
     let to = args
         .to
         .as_deref()
-        .ok_or_else(|| anyhow::anyhow!("missing --to <map-id> (see --list-maps)"))?;
+        .ok_or_else(|| anyhow::anyhow!("missing --to <map-id or .toml file> (see --list-maps)"))?;
 
     let bytes = std::fs::read(input)
         .with_context(|| format!("failed to read input file {}", input.display()))?;
@@ -90,7 +91,7 @@ fn main() -> anyhow::Result<()> {
         resolution: args.unmapped,
         ..Default::default()
     };
-    let (out, report) = drum_map::midi::convert_by_id(&bytes, from, to, &options)
+    let (out, report) = convert(&bytes, from, to, &options)
         .with_context(|| format!("failed to convert {} ({from} -> {to})", input.display()))?;
 
     match &args.output {
@@ -115,6 +116,32 @@ fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+fn convert(
+    bytes: &[u8],
+    from: &str,
+    to: &str,
+    options: &ConvertOptions,
+) -> anyhow::Result<(Vec<u8>, Report)> {
+    let (from, to) = (load_map(from)?, load_map(to)?);
+    Ok(drum_map::convert_maps(bytes, &from, &to, options)?)
+}
+
+/// The map named by a `--from` / `--to` value: a path to a `.toml` map file,
+/// else a built-in id. The two can't be confused: ids contain no dot. A file
+/// is used as given, even when its id is that of a built-in map.
+fn load_map(arg: &str) -> anyhow::Result<DrumMap> {
+    let path = Path::new(arg);
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("toml"))
+    {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read map file {arg}"))?;
+        return DrumMap::from_toml(&text).with_context(|| format!("invalid map file {arg}"));
+    }
+    Ok(drum_map::find_map(arg)?.ok_or_else(|| MidiError::UnknownMap { id: arg.to_owned() })?)
 }
 
 fn run_list_maps() -> anyhow::Result<()> {

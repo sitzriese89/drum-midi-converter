@@ -21,14 +21,15 @@ import { type MidiFile, isTauri, pickMidiFile, saveMidiFile, writeTempFile } fro
 export class Converter {
   /** The loaded input file, null until one is picked or dropped in. */
   file = $state<MidiFile | null>(null);
-  /** All built-in maps, in catalog order. */
+  /** All maps to pick from: the built-ins in catalog order, then the user maps. */
   maps = $state<MapInfo[]>([]);
   /** Chosen source and target map ids. */
   fromId = $state('');
   toId = $state('');
   /** Ranked detection candidates for the loaded file (ADR-003). */
   hints = $state<Candidate[]>([]);
-  /** Fraction of the used notes the chosen source map covers, null before a file is loaded. */
+  /** Fraction of the used notes the chosen source map covers. Null when unknown: before a
+   * file is loaded, or when the file has no drum notes to check. */
   coverage = $state<number | null>(null);
   /** The target map's full note vocabulary, for reassign overrides (SPEC §4.2). */
   targetNotes = $state<NoteName[]>([]);
@@ -50,17 +51,36 @@ export class Converter {
   /** True when the file's used notes don't all fit the chosen source map. */
   mismatch = $derived(this.coverage !== null && this.coverage < 1.0);
 
-  /** Loads the catalog once at startup; `extra` are the user's own maps (SPEC §3.4). */
-  async loadCatalog(extra: MapInfo[] = []) {
-    this.maps = [...(await listMaps()), ...extra];
-    if (!this.fromId) {
-      this.fromId = this.maps[0]?.id ?? '';
+  /** True when a readable file is loaded but its coverage can't be told (never shown as 100%). */
+  coverageUnknown = $derived(this.file !== null && this.coverage === null && this.error === null);
+
+  /** The user's own maps as TOML texts, passed to the core with every call (ADR-009). */
+  private userMaps: string[] = [];
+
+  /**
+   * Loads the catalog: the built-ins plus the user's own maps, given as TOML texts (SPEC §3.4).
+   * Runs at startup and again whenever the user maps change, so an edited map takes effect in
+   * the next conversion.
+   */
+  async loadCatalog(userMaps: string[] = []) {
+    this.userMaps = userMaps;
+    this.maps = await listMaps(userMaps);
+    const known = (id: string) => this.maps.some((map) => map.id === id);
+    if ((this.fromId && !known(this.fromId)) || (this.toId && !known(this.toId))) {
+      // A picked map was deleted: the last result and its overrides belong to that map.
+      this.report = null;
+      this.converted = null;
+      this.overrides = new SvelteMap();
     }
-    if (!this.toId) {
-      const target = this.maps[1] ?? this.maps[0];
-      this.toId = target?.id ?? '';
+    // Startup, or a picked map was deleted: take the first map the other side doesn't use.
+    if (!known(this.fromId)) {
+      this.fromId = this.maps.find((map) => map.id !== this.toId)?.id ?? '';
+    }
+    if (!known(this.toId)) {
+      this.toId = this.maps.find((map) => map.id !== this.fromId)?.id ?? '';
     }
     await this.loadTargetNotes();
+    await this.checkSource();
   }
 
   /**
@@ -74,13 +94,20 @@ export class Converter {
     this.report = null;
     this.converted = null;
     this.overrides = new SvelteMap();
+    await this.checkSource();
+  }
+
+  /** Computes the detection hints and the source map's coverage for the loaded file. */
+  private async checkSource() {
+    if (!this.file) return;
+    const { name, bytes } = this.file;
     try {
-      this.hints = await detectHints(file.bytes);
-      this.coverage = this.fromId ? ((await sourceCoverage(file.bytes, this.fromId)) ?? 1.0) : null;
+      this.hints = await detectHints(bytes, this.userMaps);
+      this.coverage = (await sourceCoverage(bytes, this.fromId, this.userMaps)) ?? null;
     } catch (e) {
       this.hints = [];
       this.coverage = null;
-      this.error = `Could not read ${file.name}: ${message(e)}`;
+      this.error = `Could not read ${name}: ${message(e)}`;
     }
   }
 
@@ -93,9 +120,7 @@ export class Converter {
   /** Re-checks the coverage after the user changes the source map. */
   async setFromId(id: string) {
     this.fromId = id;
-    if (this.file) {
-      this.coverage = (await sourceCoverage(this.file.bytes, id)) ?? 1.0;
-    }
+    await this.checkSource();
   }
 
   /** Sets the target map and refreshes the full reassign vocabulary (SPEC §4.2). */
@@ -111,7 +136,7 @@ export class Converter {
       return;
     }
     try {
-      this.targetNotes = await mapNotes(this.toId);
+      this.targetNotes = await mapNotes(this.toId, this.userMaps);
     } catch {
       this.targetNotes = [];
     }
@@ -136,6 +161,7 @@ export class Converter {
         this.fromId,
         this.toId,
         overridesPayload(this.overrides),
+        this.userMaps,
       );
       this.report = result.report;
       this.converted = result.midi;

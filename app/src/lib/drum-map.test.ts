@@ -112,6 +112,29 @@ describe('drum-map WASM', () => {
     expect(Array.from(result.midi)).toContain(60);
   });
 
+  it('takes user maps as TOML in every call that names maps', () => {
+    const mine = [
+      'id = "my-kit"\nname = "My Kit"\nvendor = "Me"\n\n[notes.36]\nname = "Boom"\ntag = "kick.1"\n',
+    ];
+    expect(listMaps(mine).at(-1)).toEqual({ id: 'my-kit', name: 'My Kit' });
+    expect(mapNotes('my-kit', mine)).toEqual([{ note: 36, name: 'Boom' }]);
+    // The file uses 36 and 56; the map has only 36.
+    expect(sourceCoverage(drumMidi(), 'my-kit', mine)).toBeCloseTo(0.5);
+    const hint = detectHints(drumMidi(), mine).find(
+      (h: { map_id: string }) => h.map_id === 'my-kit',
+    );
+    expect(hint.confidence).toBeCloseTo(0.5);
+    const result = convertMidi(drumMidi(), 'my-kit', 'ggd-invasion', null, mine);
+    expect(result.report.rows[0]).toMatchObject({ source_name: 'Boom', target_note: 24 });
+
+    // Without the map its id is unknown, and the coverage is unknown too, not full.
+    expect(() => convertMidi(drumMidi(), 'my-kit', 'gm', null)).toThrow(/unknown map id "my-kit"/);
+    expect(sourceCoverage(drumMidi(), 'my-kit')).toBeUndefined();
+    // A broken map or a taken id is an error, never skipped.
+    expect(() => listMaps(['id = '])).toThrow(/user map 1/);
+    expect(() => listMaps([mine[0].replace('my-kit', 'gm')])).toThrow(/duplicate map id "gm"/);
+  });
+
   it('rejects a malformed per-note key', () => {
     expect(() => convertMidi(drumMidi(), 'gm', 'ggd-invasion', { abc: { kind: 'drop' } })).toThrow(
       /invalid note number/,

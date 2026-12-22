@@ -16,15 +16,11 @@
 
   let view = $state<'convert' | 'maps'>('convert');
 
-  // Load the user maps, then the catalog merged over them; every change to the
-  // stored maps (save, delete) re-merges them into the source/target dropdowns.
-  userMaps.load().then(async () => {
-    editor.builtins = await listMaps();
-    await converter.loadCatalog(userMaps.maps);
-  });
+  // The converter's catalog is the built-ins plus the user maps; every change to the stored
+  // maps (load, save, delete) reloads it, so the next conversion uses the current maps.
+  void editor.load(listMaps());
   $effect(() => {
-    // Re-run whenever the user maps change (save, delete, load).
-    if (userMaps.revision >= 0) void converter.loadCatalog(userMaps.maps);
+    if (userMaps.revision >= 0) void converter.loadCatalog(userMaps.tomls);
   });
 
   // Desktop: native dialogs and drag-out (Tauri commands). Web (M4): a file input in,
@@ -41,9 +37,8 @@
       converter.hint?.map_id ??
       '',
   );
-  const coveragePercent = $derived(
-    converter.coverage === null ? 100 : Math.round(converter.coverage * 100),
-  );
+  // Only shown with the mismatch warning, which needs a known coverage.
+  const coveragePercent = $derived(Math.round((converter.coverage ?? 0) * 100));
 
   async function onDrop(event: DragEvent) {
     event.preventDefault();
@@ -163,6 +158,10 @@
       <p class="warning" role="alert" data-testid="mismatch-warning">
         Not every used note is in the chosen source map ({coveragePercent}% covered). Unmapped notes
         are kept unless you override them.
+      </p>
+    {:else if converter.coverageUnknown}
+      <p class="status" data-testid="coverage-unknown">
+        How well the source map fits this file is unknown: no drum notes to check.
       </p>
     {/if}
 

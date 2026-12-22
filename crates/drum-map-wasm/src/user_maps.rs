@@ -224,7 +224,7 @@ fn map_to_toml_inner(input: MapInput) -> Result<String, String> {
 }
 
 fn parse_map_toml_inner(text: &str) -> MapParseResult {
-    match toml::from_str::<drum_map::DrumMap>(text) {
+    match drum_map::DrumMap::from_toml(text) {
         Ok(map) => MapParseResult {
             map: Some(full_of(map)),
             issues: Vec::new(),
@@ -348,9 +348,10 @@ mod tests {
         assert_eq!(gm.notes.len(), 47);
         // Whatever the built-in carries (GM documents fallback rules), the
         // copy round-trips through validation and the TOML writer.
-        // A full copy of the built-in validates and serializes cleanly.
+        // A full copy under its own id validates and serializes cleanly (the
+        // built-in's id stays reserved).
         let input = MapInput {
-            id: gm.id.clone(),
+            id: "gm-copy".into(),
             name: gm.name.clone(),
             vendor: gm.vendor.clone(),
             description: gm.description.clone(),

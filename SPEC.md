@@ -51,7 +51,8 @@ data/maps/         # Built-in drum maps (TOML), embedded at build time
 ### 2.3 Frontend (Q7)
 
 - Svelte + TypeScript + Vite. Diagrams rendered as SVG.
-- CLI (Q13): `drum-midi-converter in.mid --from <map> --to <map> -o out.mid`.
+- CLI (Q13): `drum-midi-converter in.mid --from <map> --to <map> -o out.mid`,
+  where `<map>` is a built-in map id or a path to a `.toml` map file.
 
 ### 2.4 CI (Q12)
 
@@ -105,7 +106,9 @@ during a conversion appears in the report as LOSSY.
 
 Users can create/edit their own maps (TOML, same schema as built-ins) stored
 in the OS app-data directory, with import/export for sharing. Built-in maps
-are read-only and embedded in the binary.
+are read-only and embedded in the binary, and their ids are reserved
+(ADR-009). User maps work like built-ins everywhere: as source and target, for
+reassigning, in the coverage check and in the detection hint.
 
 ---
 

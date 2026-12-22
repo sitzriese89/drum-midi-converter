@@ -1,8 +1,8 @@
 // The user maps store (SPEC §3.4): list/read/write/delete over an injected storage, the
-// web build's browser storage (M4), the fallback that refuses everything when storage is blocked, and the user maps landing in the converter's
-// dropdowns (App merges them into `loadCatalog`).
+// web build's browser storage (M4), the fallback that refuses everything when storage is
+// blocked, and which stored maps can be converted with. The conversion flow with user maps is
+// in user-maps-convert.test.ts.
 import { describe, expect, it } from 'vitest';
-import { Converter } from './converter.svelte';
 import {
   BROWSER_KEY_PREFIX,
   browserMapStorage,
@@ -114,13 +114,20 @@ describe('UserMaps', () => {
     expect(userMaps.maps).toEqual([]);
   });
 
-  it('user maps appear in the converter dropdowns after saving', async () => {
-    const userMaps = new UserMaps(memoryStorage());
-    await userMaps.save('my-kit', MY_KIT);
-    const converter = new Converter();
-    await converter.loadCatalog(userMaps.maps);
-    expect(converter.maps.map((m) => m.id)).toContain('my-kit');
-    // The built-ins are still there, first.
-    expect(converter.maps[0].id).toBe('gm');
+  it('a stored map that can not be converted with is listed with the reason, not offered', async () => {
+    const storage = memoryStorage();
+    await storage.write('broken', 'id = "broken"\nname = ');
+    await storage.write('gm', MY_KIT.replace('my-kit', 'gm'));
+    await storage.write('my-kit', MY_KIT);
+    await storage.write('renamed', MY_KIT);
+    const userMaps = new UserMaps(storage);
+    await userMaps.load();
+    expect(userMaps.error).toBeNull();
+    const problem = Object.fromEntries(userMaps.maps.map((m) => [m.id, m.problem]));
+    expect(problem['broken']).toMatch(/can't be read/);
+    expect(problem['gm']).toMatch(/belongs to a built-in map/);
+    expect(problem['my-kit']).toBeUndefined();
+    expect(problem['renamed']).toMatch(/stored as "renamed" but its id is "my-kit"/);
+    expect(userMaps.tomls).toEqual([MY_KIT]);
   });
 });
