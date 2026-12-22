@@ -64,3 +64,26 @@ v1.x feature needing per-library data and a curve UI.
 Parsing/serialization via `midly`. SMF format type, tempo map, time
 signatures, markers and all non-note events are preserved; only note events
 on converted drum tracks change.
+
+## ADR-009 — User maps are passed to the core with every call (Q6)
+
+The core and the WASM module keep no state and read no files (ADR-002), so
+every call that names maps by id also takes the user's own maps as TOML text.
+The core parses them and appends them to the built-in catalog
+(`catalog_with`). The frontend passes what is stored; it doesn't parse, look
+up or merge maps itself.
+
+Ids are unique in the extended catalog. The ids of built-in maps are reserved:
+the editor refuses to save a map under one, and a stored map that has one
+anyway (copied by hand, saved before this rule, or taken by a built-in added
+later) is listed in the editor with the reason and isn't offered for
+converting. The core treats a taken id or a broken user map as an error, never
+as something to skip.
+
+The CLI takes a path to a `.toml` file in place of an id. A path is explicit,
+so that file is used even when its id is that of a built-in map.
+
+Rationale: a user map shadowing a built-in would silently change conversions
+the user knows; a registry inside the WASM module would be a second copy of
+the stored maps that can go stale. Parsing a few small TOML files per call is
+cheap.
