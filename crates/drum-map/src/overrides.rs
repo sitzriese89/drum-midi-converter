@@ -31,6 +31,7 @@ use crate::tags::ArticulationTag;
 
 /// A curated override table for one directed map pair.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct OverrideTable {
     /// Source map id, e.g. `ggd-invasion`.
     pub from: String,
@@ -51,6 +52,7 @@ mod as_rules {
     use crate::tags::ArticulationTag;
 
     #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
     struct Rule {
         from: ArticulationTag,
         to: ArticulationTag,
@@ -81,7 +83,11 @@ mod as_rules {
         let list = Vec::<Rule>::deserialize(d)?;
         let mut map = HashMap::new();
         for Rule { from, to } in list {
-            map.insert(from, to);
+            if map.insert(from.clone(), to).is_some() {
+                return Err(serde::de::Error::custom(format!(
+                    "two rules start from {from}"
+                )));
+            }
         }
         Ok(map)
     }
@@ -173,6 +179,22 @@ mod tests {
         assert!(OverrideTable::parse_for(src, "a", "b").is_ok());
         let err = OverrideTable::parse_for(src, "a", "c").unwrap_err();
         assert!(err.to_string().contains("expected \"a\" -> \"c\""));
+    }
+
+    #[test]
+    fn parse_rejects_unknown_fields_and_doubled_rules() {
+        let good = "from = \"a\"\nto = \"b\"\n[[rules]]\nfrom = \"kick.1\"\nto = \"kick\"\n";
+        OverrideTable::parse(good).unwrap();
+        for text in [
+            format!("form = \"a\"\n{good}"),
+            format!("{good}too = \"kick\"\n"),
+        ] {
+            let error = OverrideTable::parse(&text).unwrap_err().to_string();
+            assert!(error.contains("unknown field"), "{error}");
+        }
+        let doubled = format!("{good}[[rules]]\nfrom = \"kick.1\"\nto = \"kick.2\"\n");
+        let error = OverrideTable::parse(&doubled).unwrap_err().to_string();
+        assert!(error.contains("two rules start from kick.1"), "{error}");
     }
 
     #[test]

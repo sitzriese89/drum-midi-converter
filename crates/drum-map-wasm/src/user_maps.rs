@@ -317,6 +317,21 @@ mod tests {
         assert!(fields.contains(&"notes.36.tag"), "{messages:?}");
     }
 
+    /// The app shows this message for an imported or stored map (ADR-009).
+    #[test]
+    fn a_misspelled_field_is_named() {
+        let text = map_to_toml_inner(sample())
+            .unwrap()
+            .replace("vendor =", "vendr =");
+        let result = parse_map_toml_inner(&text);
+        assert!(result.map.is_none());
+        assert!(
+            result.issues[0].message.contains("unknown field `vendr`"),
+            "{:?}",
+            result.issues
+        );
+    }
+
     #[test]
     fn a_broken_toml_comes_back_with_the_parse_error() {
         let result = parse_map_toml_inner("id = \"x\"\nname = ");
