@@ -63,8 +63,10 @@ jobs:
             runner: macos-latest
             target: aarch64-apple-darwin
             bundles: app,dmg
+          # Its own runner type: the Apple silicon runners are often short in supply, and a job
+          # that gets none within 15 minutes is cancelled.
           - name: macOS (Intel)
-            runner: macos-latest
+            runner: macos-26-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
           # Not ubuntu-latest: the glibc of the build system is the oldest one the files run
