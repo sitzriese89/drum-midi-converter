@@ -3,5 +3,7 @@ SRC  SRC NAME        HITS  DST  DST NAME           FLAGS
  38  Acoustic Snare     2   26  Snare
  42  Closed Hi-Hat      2   43  Hi-Hat Closed Tip  LOSSY
  49  Crash Cymbal 1     1   52  Crash 1
+ 52  Chinese Cymbal     1   65  China 1            LOSSY
+ 55  Splash Cymbal      1   73  Splash 1           LOSSY
  56  Cowbell            1    -  -                  UNMAPPED
-5 notes, 1 lossy, 1 unmapped
+7 notes, 3 lossy, 1 unmapped

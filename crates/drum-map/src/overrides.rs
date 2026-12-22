@@ -12,7 +12,7 @@
 //! # Map source articulation tag -> target articulation tag. Applied after
 //! # the exact tag match fails and before the documented fallback rules and
 //! # the generic parent-walk. Overrides never fire for notes that already
-//! # matched exactly.
+//! # matched exactly, and are reported as LOSSY like any other inexact match.
 //! [[rules]]
 //! from = "snare.rimshot"
 //! to = "snare.sidestick"

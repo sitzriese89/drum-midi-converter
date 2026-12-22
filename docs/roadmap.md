@@ -64,7 +64,7 @@ and are missing.
 
 | Item | Issue | Depends on | Status |
 |---|---|---|---|
-| M6.1 Fallbacks: no kit piece unmapped or on the wrong cymbal between built-in maps | [#11][11] |  | Open |
+| M6.1 Fallbacks: no kit piece unmapped or on the wrong cymbal between built-in maps | [#11][11] |  | Done (#30) |
 | M6.2 User maps usable in conversion, detection and the CLI (Q6) | [#12][12] |  | Open |
 | M6.3 Report and output always match the current picks (Q3, Q10) | [#13][13] |  | Open |
 | M6.4 Detection hint that doesn't favour the biggest map (Q1) | [#14][14] |  | Open |

@@ -16,19 +16,18 @@
 //! name = "Kick In"           # display name shown in the report UI
 //! tag = "kick.1"             # semantic articulation tag (ADR-001)
 //!
-//! # Optional per-map fallback rules (SPEC §3.3). Each rule documents a
-//! # collapse: when converting FROM this map and the target map has no exact
-//! # match for `from`, the converter tries `to` before falling back to the
-//! # generic parent-walk. Rules fire in file order; every firing is reported
-//! # as LOSSY.
+//! # Optional per-map fallback rules (SPEC §3.3). When converting FROM this
+//! # map and the target map lacks `from`, the converter tries `to` before the
+//! # shared fallback table. Rules are tried in file order; every firing is
+//! # reported as LOSSY.
 //! [fallback]
 //! [[fallback.rules]]
 //! from = "hihat.open.4"
 //! to = "hihat.open"
 //! ```
 //!
-//! The `fallback` section is optional; without it the converter only uses
-//! the generic parent-walk fallback (see `convert`).
+//! The `fallback` section is optional and rarely needed: the shared table in
+//! `data/fallbacks.toml` applies to every map (see `convert` and `fallback`).
 
 use std::collections::BTreeMap;
 

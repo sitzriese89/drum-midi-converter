@@ -223,71 +223,13 @@ tag = "ride.edge.2"
 name = "Crash 1"
 tag = "crash.1"
 
-# Documented fallback rules (SPEC §3.3): fold duplicate triggers to the
-# primary notes and collapse the deep hat ladder and cross-family cymbals
-# when converting FROM EZdrummer 3. Mutes are handled by the parent-walk.
+# EZdrummer's two unsplit hats sit where Superior Drummer 3 has edge strokes
+# (46 and 64). The shared table (data/fallbacks.toml) would pick the tip.
 [fallback]
+[[fallback.rules]]
+from = "hihat.open.2"
+to = "hihat.open.2.edge"
 
 [[fallback.rules]]
-from = "kick.2"
-to = "kick.1"
-
-[[fallback.rules]]
-from = "kick.3"
-to = "kick.1"
-
-[[fallback.rules]]
-from = "snare.center.2"
-to = "snare.center"
-
-[[fallback.rules]]
-from = "snare.ruff"
-to = "snare.center"
-
-[[fallback.rules]]
-from = "hihat.pedal.2"
-to = "hihat.pedal"
-
-[[fallback.rules]]
-from = "hihat.pedal.3"
-to = "hihat.pedal"
-
-[[fallback.rules]]
-from = "hihat.closed.tip.2"
-to = "hihat.closed.tip"
-
-[[fallback.rules]]
-from = "hihat.closed.tip.3"
-to = "hihat.closed.tip"
-
-[[fallback.rules]]
-from = "hihat.closed.edge.2"
-to = "hihat.closed.edge"
-
-[[fallback.rules]]
-from = "hihat.open.4.tip"
-to = "hihat.open.3.tip"
-
-[[fallback.rules]]
-from = "hihat.open.5.tip"
-to = "hihat.open.3.tip"
-
-[[fallback.rules]]
-from = "hihat.cc.edge"
-to = "hihat.closed"
-
-[[fallback.rules]]
-from = "hihat.cc.tip"
-to = "hihat.closed"
-
-[[fallback.rules]]
-from = "hihat.cc.bell"
-to = "hihat.closed"
-
-[[fallback.rules]]
-from = "ride.edge.2"
-to = "ride.edge"
-
-[[fallback.rules]]
-from = "splash.1"
-to = "crash.1"
+from = "hihat.loose"
+to = "hihat.loose.edge"

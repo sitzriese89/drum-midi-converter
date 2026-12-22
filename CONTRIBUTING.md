@@ -60,6 +60,7 @@ crates/drum-map-cli/    the drum-midi-converter CLI (golden-file tests in tests/
 app/                    Svelte + TypeScript frontend (Vite)
   src-tauri/            Tauri 2 shell: filesystem commands only
 data/maps/              built-in drum maps (TOML, embedded)
+data/fallbacks.toml     substitutes for articulations a target map lacks
 data/overrides/         per-pair override tables
 data/research/          where the map data comes from
 docs/                   roadmap, tag taxonomy
@@ -76,7 +77,9 @@ unknown fields.
 
 ### Fix a wrong conversion between two maps
 
-Prefer fixing the tags. Only when the generic tag matching is wrong for one pair, add a rule in
+Prefer fixing the tags. When a substitute for a missing articulation is a poor choice in
+general, change the shared table `data/fallbacks.toml` (it affects every pair, so check the
+others). Only when the generic tag matching is wrong for one pair, add a rule in
 `data/overrides/<from>-to-<to>.toml` (format in its README).
 
 ## Pull requests
