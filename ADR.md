@@ -125,3 +125,23 @@ Rationale: a user map shadowing a built-in would silently change conversions
 the user knows; a registry inside the WASM module would be a second copy of
 the stored maps that can go stale. Parsing a few small TOML files per call is
 cheap.
+
+## ADR-011 — Polyphonic aftertouch follows its note (amends ADR-007)
+
+E-kits choke a cymbal by sending polyphonic aftertouch on the cymbal's note.
+ADR-007 let only note events change, so a converted choke stayed on the old
+note and no longer reached the cymbal.
+
+- **Aftertouch follows its note** on converted drum tracks: the same mapping
+  and the same keep, drop or reassign choice. A dropped one hands its delta
+  time to the next event. It is not a hit: it adds no report row or count and
+  doesn't make a track a drum track. Channel aftertouch names no note and
+  stays.
+- **Notes merged onto one target** (crash and splash → one crash) keep every
+  event, in order. Their note-ons and note-offs can then overlap, also two
+  note-ons on one tick, and a choke of either one chokes the target.
+
+Rationale: both hits and both chokes were played, and removing any would lose
+data silently (ADR-004). Drum instruments play their samples one-shot, so
+overlapping pairs of one note don't cut each other off; rewriting them would
+change timing for nothing.

@@ -1,6 +1,7 @@
-//! MIDI I/O via `midly` (ADR-007).
+//! MIDI I/O via `midly` (ADR-007, ADR-011).
 //!
-//! Parse SMF bytes, rewrite note events on drum tracks, preserve everything
+//! Parse SMF bytes, rewrite note events and their polyphonic aftertouch on
+//! drum tracks, preserve everything
 //! else: format type, timing (division), tempo/time-sig/meta events,
 //! markers, SysEx, non-drum tracks, and event order within each track.
 //!
@@ -9,6 +10,12 @@
 //! A note-on with velocity 0 is treated as note-off (SMF convention) for
 //! mapping purposes; when serialized it keeps its original note-on status so
 //! the byte shape of the file is preserved.
+//!
+//! Polyphonic aftertouch (a cymbal choke) goes where its note goes: mapped,
+//! kept, reassigned or dropped. It is not a hit, so it never adds to the
+//! report, and it doesn't make a track a drum track. Channel aftertouch names
+//! no note and is left alone. Source notes that share a target keep all their
+//! events in order, even where their note-ons and note-offs then overlap.
 //!
 //! Unmapped notes follow the [`Resolution`] policy (ADR-004): by default
 //! they pass through unchanged and are listed in the report.
@@ -113,9 +120,10 @@ pub fn is_drum_track(track: &Track<'_>) -> bool {
     has_note
 }
 
-/// Rewrite all note events on drum tracks according to `resolution`.
+/// Rewrite all note events and polyphonic aftertouch on drum tracks according
+/// to `resolution`.
 ///
-/// Non-drum tracks and non-note events pass through untouched; event order
+/// Non-drum tracks and all other events pass through untouched; event order
 /// and delta timing are preserved (dropped events donate their delta to the
 /// following event; a dropped tail keeps the track length via a trailing
 /// EndOfTrack).
@@ -179,6 +187,15 @@ pub fn rewrite_notes(
                                     },
                                 })
                             }
+                            MidiMessage::Aftertouch { key, vel } => resolution
+                                .output(key.as_int())
+                                .map(|target| TrackEventKind::Midi {
+                                    channel,
+                                    message: MidiMessage::Aftertouch {
+                                        key: u7::new(target),
+                                        vel,
+                                    },
+                                }),
                             other => Some(TrackEventKind::Midi {
                                 channel,
                                 message: other,
@@ -800,5 +817,216 @@ mod tests {
             err.to_string().contains("unknown map id \"no-such-map\""),
             "{err}"
         );
+    }
+
+    fn event(delta: u32, channel: u4, message: MidiMessage) -> TrackEvent<'static> {
+        TrackEvent {
+            delta: u28::new(delta),
+            kind: TrackEventKind::Midi { channel, message },
+        }
+    }
+
+    fn on(delta: u32, key: u8) -> TrackEvent<'static> {
+        let message = MidiMessage::NoteOn {
+            key: u7::new(key),
+            vel: u7::new(100),
+        };
+        event(delta, DRUM_CHANNEL, message)
+    }
+
+    fn off(delta: u32, key: u8) -> TrackEvent<'static> {
+        let message = MidiMessage::NoteOff {
+            key: u7::new(key),
+            vel: u7::new(64),
+        };
+        event(delta, DRUM_CHANNEL, message)
+    }
+
+    /// Polyphonic aftertouch: the choke of an e-kit cymbal.
+    fn choke(delta: u32, key: u8) -> TrackEvent<'static> {
+        let message = MidiMessage::Aftertouch {
+            key: u7::new(key),
+            vel: u7::new(127),
+        };
+        event(delta, DRUM_CHANNEL, message)
+    }
+
+    fn end(delta: u32) -> TrackEvent<'static> {
+        TrackEvent {
+            delta: u28::new(delta),
+            kind: TrackEventKind::Meta(midly::MetaMessage::EndOfTrack),
+        }
+    }
+
+    fn write_smf(tracks: Vec<Track<'static>>) -> Vec<u8> {
+        let header = midly::Header::new(midly::Format::Parallel, Timing::Metrical(u15::new(480)));
+        let mut bytes = Vec::new();
+        Smf { header, tracks }.write(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn chokes_are_moved_kept_reassigned_and_dropped_with_their_note() {
+        let from = map(
+            "src",
+            &[
+                ("Crash", 49, "crash.1"),
+                ("Splash", 55, "splash.1"),
+                ("Ride", 51, "ride.bow"),
+                ("China", 52, "china.1"),
+            ],
+        );
+        let to = map(
+            "dst",
+            &[
+                ("Crash", 30, "crash.1"),
+                ("Splash", 31, "splash.1"),
+                ("Ride", 32, "ride.bow"),
+                ("China", 33, "china.1"),
+            ],
+        );
+        // 49, 55, 51, 52 are mapped (the last three overridden by note); 60,
+        // 61, 62 are not in the source map.
+        let mut opts = ConvertOptions::default();
+        opts.per_note.insert(55, Resolution::Reassign(70));
+        opts.per_note.insert(51, Resolution::Keep);
+        opts.per_note.insert(52, Resolution::Drop);
+        opts.per_note.insert(61, Resolution::Drop);
+        opts.per_note.insert(62, Resolution::Reassign(71));
+        let hit = |key| [on(10, key), choke(20, key), off(30, key)];
+        let input = [49, 55, 51, 52, 60, 61, 62]
+            .into_iter()
+            .flat_map(hit)
+            .chain([end(0)])
+            .collect();
+
+        let (out, report) = convert(&write_smf(vec![input]), &from, &to, None, &opts).unwrap();
+
+        // A dropped hit (52, 61) hands its 60 ticks to the next event.
+        let expected: Track = vec![
+            on(10, 30),
+            choke(20, 30),
+            off(30, 30),
+            on(10, 70),
+            choke(20, 70),
+            off(30, 70),
+            on(10, 51),
+            choke(20, 51),
+            off(30, 51),
+            on(70, 60),
+            choke(20, 60),
+            off(30, 60),
+            on(70, 71),
+            choke(20, 71),
+            off(30, 71),
+            end(0),
+        ];
+        assert_eq!(parse_out(&out).tracks[0], expected);
+        assert!(report.rows.iter().all(|r| r.hit_count == 1));
+    }
+
+    #[test]
+    fn a_dropped_trailing_choke_keeps_the_track_length() {
+        let (from, to) = source_target_maps();
+        let input = write_smf(vec![vec![on(0, 36), choke(240, 56)]]);
+        let opts = ConvertOptions {
+            resolution: Resolution::Drop,
+            ..Default::default()
+        };
+        let (out, report) = convert(&input, &from, &to, None, &opts).unwrap();
+        assert_eq!(parse_out(&out).tracks[0], vec![on(0, 30), end(240)]);
+        // A choke is not a hit and makes no report row.
+        assert_eq!(report.rows.len(), 1);
+        assert_eq!(report.rows[0].source_note, 36);
+        assert_eq!(report.rows[0].hit_count, 1);
+    }
+
+    #[test]
+    fn aftertouch_outside_the_drum_notes_is_untouched() {
+        let (from, to) = source_target_maps();
+        let melody = u4::new(0);
+        let poly = MidiMessage::Aftertouch {
+            key: u7::new(36),
+            vel: u7::new(127),
+        };
+        let channel_wide = MidiMessage::ChannelAftertouch { vel: u7::new(127) };
+        let note = MidiMessage::NoteOn {
+            key: u7::new(36),
+            vel: u7::new(100),
+        };
+        // A melody track, and a track with aftertouch but no notes.
+        let melody_track: Track = vec![event(0, melody, note), event(10, melody, poly), end(0)];
+        let no_notes: Track = vec![choke(0, 36), end(0)];
+        // On the drum track: another channel's aftertouch, and channel
+        // aftertouch, which names no note.
+        let drums: Track = vec![
+            on(0, 36),
+            event(10, melody, poly),
+            event(10, DRUM_CHANNEL, channel_wide),
+            end(0),
+        ];
+        let input = write_smf(vec![melody_track.clone(), no_notes.clone(), drums]);
+
+        let (out, _) = convert(&input, &from, &to, None, &ConvertOptions::default()).unwrap();
+
+        let parsed = parse_out(&out);
+        assert_eq!(parsed.tracks[0], melody_track);
+        assert_eq!(parsed.tracks[1], no_notes);
+        assert_eq!(
+            parsed.tracks[2],
+            vec![
+                on(0, 30),
+                event(10, melody, poly),
+                event(10, DRUM_CHANNEL, channel_wide),
+                end(0),
+            ]
+        );
+    }
+
+    #[test]
+    fn notes_merged_onto_one_target_keep_every_event_in_order() {
+        let from = map(
+            "src",
+            &[("Crash", 49, "crash.1"), ("Splash", 55, "splash.1")],
+        );
+        let to = map("dst", &[("Crash", 30, "crash.1")]);
+        // Both hit on the same tick with the offs apart, then overlapping.
+        let input = write_smf(vec![vec![
+            on(0, 49),
+            on(0, 55),
+            choke(100, 49),
+            off(20, 49),
+            off(120, 55),
+            on(240, 49),
+            on(120, 55),
+            off(120, 49),
+            off(120, 55),
+            end(0),
+        ]]);
+
+        let (out, report) = convert(&input, &from, &to, None, &ConvertOptions::default()).unwrap();
+
+        assert_eq!(
+            parse_out(&out).tracks[0],
+            vec![
+                on(0, 30),
+                on(0, 30),
+                choke(100, 30),
+                off(20, 30),
+                off(120, 30),
+                on(240, 30),
+                on(120, 30),
+                off(120, 30),
+                off(120, 30),
+                end(0),
+            ]
+        );
+        // Both sources keep their own row and hit count.
+        let rows: Vec<_> = report
+            .rows
+            .iter()
+            .map(|r| (r.source_note, r.hit_count, r.target_note))
+            .collect();
+        assert_eq!(rows, vec![(49, 2, Some(30)), (55, 2, Some(30))]);
     }
 }
