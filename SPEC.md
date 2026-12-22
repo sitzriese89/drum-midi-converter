@@ -46,7 +46,8 @@ data/maps/         # Built-in drum maps (TOML), embedded at build time
   settings.
 - MIDI parsing/serialization uses the `midly` crate. Non-drum-track events
   and file structure (SMF format type, tempo map, time signatures, markers)
-  are preserved; only note events on the selected drum track(s) change.
+  are preserved; only note events and their polyphonic aftertouch (cymbal
+  chokes) on the selected drum track(s) change (ADR-011).
 
 ### 2.3 Frontend (Q7)
 
