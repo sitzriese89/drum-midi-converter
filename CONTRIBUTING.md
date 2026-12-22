@@ -56,7 +56,7 @@ How the pieces fit:
 ```
 crates/drum-map/        conversion core: MIDI I/O, maps, tag matching, report
 crates/drum-map-wasm/   wasm-bindgen bindings
-crates/drum-map-cli/    the drum-midi-converter CLI (golden-file tests in tests/)
+crates/drum-map-cli/    the drum-midi-converter-cli program (golden-file tests in tests/)
 app/                    Svelte + TypeScript frontend (Vite)
   src-tauri/            Tauri 2 shell: filesystem commands only
 data/maps/              built-in drum maps (TOML, embedded)

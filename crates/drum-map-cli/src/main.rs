@@ -15,7 +15,7 @@ use drum_map::report::Report;
 
 #[derive(Parser)]
 #[command(
-    name = "drum-midi-converter",
+    name = "drum-midi-converter-cli",
     version,
     about = "Convert drum MIDI files between drum-library note maps"
 )]

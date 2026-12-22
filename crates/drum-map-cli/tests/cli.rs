@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 use midly::num::{u4, u7, u15, u28};
 use midly::{Format, Header, MidiMessage, Smf, Timing, Track, TrackEvent, TrackEventKind};
 
-const EXE: &str = env!("CARGO_BIN_EXE_drum-midi-converter");
+const EXE: &str = env!("CARGO_BIN_EXE_drum-midi-converter-cli");
 
 /// Fixture: GM-mapped drum hits as (note, velocity) pairs, one note-off 240
 /// ticks after each note-on, on the drum channel (10).
