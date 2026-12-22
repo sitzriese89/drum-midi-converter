@@ -28,6 +28,9 @@
 //!
 //! The `fallback` section is optional and rarely needed: the shared table in
 //! `data/fallbacks.toml` applies to every map (see `convert` and `fallback`).
+//!
+//! A field that isn't part of this layout is an error naming it, so a
+//! misspelling is never ignored.
 
 use std::collections::BTreeMap;
 
@@ -57,6 +60,7 @@ pub fn valid_map_id(id: &str) -> bool {
 
 /// One drum map (one product).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DrumMap {
     /// Stable identifier, e.g. `ggd-invasion`. Also the TOML file stem.
     pub id: String,
@@ -80,6 +84,7 @@ pub struct DrumMap {
 
 /// One note entry in a map.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NoteEntry {
     /// Display name, e.g. `Kick In`.
     pub name: String,
@@ -89,6 +94,7 @@ pub struct NoteEntry {
 
 /// The `[fallback]` section of a map.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct FallbackSection {
     /// Documented collapse rules, checked in file order.
     #[serde(default)]
@@ -97,6 +103,7 @@ pub struct FallbackSection {
 
 /// One documented fallback rule: try `to` when `from` has no target match.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FallbackRule {
     /// The source articulation that is being collapsed.
     pub from: ArticulationTag,
@@ -185,6 +192,65 @@ impl DrumMap {
         notes: &[NoteInput],
         fallback: &[FallbackRuleInput],
     ) -> Result<DrumMap, Vec<MapIssue>> {
+        let result = Self::check(id, name, vendor, description, notes, fallback);
+        if !crate::catalog::is_builtin_id(id) {
+            return result;
+        }
+        let mut issues = result.err().unwrap_or_default();
+        let after_id = issues.iter().take_while(|i| i.field == "id").count();
+        issues.insert(
+            after_id,
+            MapIssue {
+                field: "id".to_owned(),
+                message: format!("the id {id:?} belongs to a built-in map: choose another one"),
+            },
+        );
+        Err(issues)
+    }
+
+    /// The problems a built-in map has under the rules of [`DrumMap::build`].
+    /// The one rule that can't apply is the reserved id.
+    #[cfg(test)]
+    pub(crate) fn builtin_issues(&self) -> Vec<MapIssue> {
+        let notes: Vec<NoteInput> = self
+            .entries()
+            .into_iter()
+            .map(|(note, entry)| NoteInput {
+                note,
+                name: entry.name.clone(),
+                tag: entry.tag.to_string(),
+            })
+            .collect();
+        let rules: Vec<FallbackRuleInput> = self
+            .fallback
+            .iter()
+            .flat_map(|section| &section.rules)
+            .map(|rule| FallbackRuleInput {
+                from: rule.from.to_string(),
+                to: rule.to.to_string(),
+            })
+            .collect();
+        Self::check(
+            &self.id,
+            &self.name,
+            &self.vendor,
+            self.description.as_deref(),
+            &notes,
+            &rules,
+        )
+        .err()
+        .unwrap_or_default()
+    }
+
+    /// The validation shared by user maps and built-ins.
+    fn check(
+        id: &str,
+        name: &str,
+        vendor: &str,
+        description: Option<&str>,
+        notes: &[NoteInput],
+        fallback: &[FallbackRuleInput],
+    ) -> Result<DrumMap, Vec<MapIssue>> {
         let mut issues: Vec<MapIssue> = Vec::new();
         let issue = |field: &str, message: String| MapIssue {
             field: field.to_owned(),
@@ -196,12 +262,6 @@ impl DrumMap {
                 "the id must be 1-64 lowercase letters, digits or '-', starting with a letter \
                  or digit (it is also the file name)"
                     .into(),
-            ));
-        }
-        if crate::catalog::is_builtin_id(id) {
-            issues.push(issue(
-                "id",
-                format!("the id {id:?} belongs to a built-in map: choose another one"),
             ));
         }
         if name.is_empty() {
@@ -387,7 +447,11 @@ where
                 "duplicate tag {tag} on notes {prev} and {note}"
             )));
         }
-        notes.insert(note, v);
+        if notes.insert(note, v).is_some() {
+            return Err(serde::de::Error::custom(format!(
+                "MIDI note {note} is listed twice"
+            )));
+        }
     }
     Ok(notes)
 }
@@ -609,6 +673,39 @@ mod tests {
         assert_eq!(issues[0].field, "id");
         assert!(issues[0].message.contains("built-in"), "{issues:?}");
         assert!(DrumMap::build("gm-copy", "Mine", "Me", None, &notes, &[]).is_ok());
+    }
+
+    #[test]
+    fn map_rejects_unknown_fields_and_names_them() {
+        let good = "id = \"x\"\nname = \"X\"\nvendor = \"V\"\ndescription = \"D\"\n\
+                    [notes.36]\nname = \"Kick\"\ntag = \"kick.1\"\n\
+                    [fallback]\n[[fallback.rules]]\nfrom = \"kick.1\"\nto = \"kick\"\n";
+        DrumMap::from_toml(good).unwrap();
+        for (field, typo) in [
+            ("description", "descripton"),
+            ("[fallback]", "[fallbacks]"),
+            ("[[fallback.rules]]", "[[fallback.rule]]"),
+            ("name = \"Kick\"", "name = \"Kick\"\nnmae = \"Kick\""),
+            ("to = \"kick\"", "to = \"kick\"\ntoo = \"kick\""),
+        ] {
+            let text = good.replacen(field, typo, 1);
+            let error = DrumMap::from_toml(&text).expect_err(typo).to_string();
+            assert!(error.contains("unknown field"), "{typo}: {error}");
+        }
+        let error = DrumMap::from_toml(&good.replace("description", "descripton"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("`descripton`"), "{error}");
+    }
+
+    /// `36` and `036` are the same note; one of them would be lost.
+    #[test]
+    fn map_rejects_a_note_listed_twice() {
+        let text = "id = \"x\"\nname = \"X\"\nvendor = \"V\"\n\
+                    [notes.36]\nname = \"A\"\ntag = \"kick.1\"\n\
+                    [notes.036]\nname = \"B\"\ntag = \"kick.2\"\n";
+        let error = DrumMap::from_toml(text).unwrap_err().to_string();
+        assert!(error.contains("MIDI note 36 is listed twice"), "{error}");
     }
 
     #[test]

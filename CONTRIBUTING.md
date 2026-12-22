@@ -72,8 +72,9 @@ docs/                   roadmap, tag taxonomy
 
 Edit or add a TOML file in `data/maps/`, using tags from
 [docs/tag-taxonomy.md](docs/tag-taxonomy.md). Note where the data comes from in
-`data/research/`. Run `cargo test -p drum-map`: the per-map tests reject duplicate tags and
-unknown fields.
+`data/research/`. Run `cargo test -p drum-map`. It rejects a built-in map with a misspelled
+field, a note or tag listed twice, an empty name, a tag that isn't in the taxonomy's tag list,
+or a fallback rule that doesn't start from a tag of that map.
 
 ### Fix a wrong conversion between two maps
 

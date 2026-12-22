@@ -66,11 +66,11 @@ and are missing.
 |---|---|---|---|
 | M6.1 Fallbacks: no kit piece unmapped or on the wrong cymbal between built-in maps | [#11][11] |  | Done (#30) |
 | M6.2 User maps usable in conversion, detection and the CLI (Q6) | [#12][12] |  | Done (#29) |
-| M6.3 Report and output always match the current picks (Q3, Q10) | [#13][13] |  | Open |
+| M6.3 Report and output always match the current picks (Q3, Q10) | [#13][13] |  | Done (#31) |
 | M6.4 Detection hint that doesn't favour the biggest map (Q1) | [#14][14] |  | Open |
 | M6.5 Say when a file has no drum track to convert (Q4) | [#15][15] |  | Open |
-| M6.6 Cymbal chokes follow their note | [#16][16] |  | Open |
-| M6.7 Strict checks for built-in maps, property tests (SPEC §2.5) | [#17][17] |  | Open |
+| M6.6 Cymbal chokes follow their note | [#16][16] |  | Done (#32) |
+| M6.7 Strict checks for built-in maps, property tests (SPEC §2.5) | [#17][17] |  | Done (#33) |
 | M6.8 Drag-out into a DAW checked and fixed (Q13) | [#18][18] |  | Open |
 | M6.9 Desktop release builds on tags (SPEC §2.4) | [#19][19] |  | Partly done (#27: workflow; no build started by hand yet) |
 

@@ -73,6 +73,56 @@ the `china` / `splash` families below).
 `clap.1`, `shaker.1`, `percussion.tambourine`, `percussion.cowbell`,
 `percussion.1` (generic, SD3), plus the GM-only names already in gm.toml.
 
+## Tag list
+
+Every tag a built-in map uses, checked by `cargo test`: a new articulation is added here.
+`N` stands for a number from 1 up. A duplicate trigger may add a number from 2 up to any of
+these (`snare.center.2`, `crash.4.bow.tip.2`).
+
+```tags
+kick.N kick.left kick.acoustic
+
+snare.center snare.2 snare.side snare.rimshot snare.rim snare.sidestick
+snare.flam snare.ruff snare.off snare.electric
+
+tom.rack.N tom.rack.N.rim tom.rack.N.rimshot
+tom.floor.N tom.floor.N.rim tom.floor.N.rimshot
+tom.high tom.mid-high tom.mid-low tom.low tom.floor.high tom.floor.low
+
+hihat.tight hihat.tight.tip hihat.tight.edge
+hihat.closed hihat.closed.tip hihat.closed.edge hihat.closed.bell
+hihat.loose hihat.loose.tip hihat.loose.edge hihat.loose.bell
+hihat.open hihat.open.N hihat.open.N.tip hihat.open.N.edge hihat.open.N.bell
+hihat.pedal hihat.pedal.splash
+hihat.cc hihat.cc.tip hihat.cc.edge hihat.cc.bell
+hihat.aux.N.tight.tip hihat.aux.N.tight.edge
+hihat.aux.N.closed hihat.aux.N.closed.tip hihat.aux.N.closed.edge
+hihat.aux.N.open.N
+
+ride.N ride.bow ride.bow.tip ride.edge ride.bell ride.bell.tip ride.mute
+
+crash.N crash.N.mute crash.N.bow crash.N.bow.tip crash.N.bell crash.N.bell.tip
+crash.chinese crash.splash
+
+china.N china.N.mute china.N.bow china.N.bow.tip china.N.bell china.N.bell.tip
+splash.N splash.N.mute
+stack.N stack.N.mute
+bell.N bell.N.mute
+
+clap.N shaker.N
+percussion.N percussion.tambourine percussion.cowbell percussion.cabasa
+percussion.claves percussion.maracas percussion.vibraslap
+bongo.high bongo.low
+conga.high.mute conga.high.open conga.low
+timbale.high timbale.low
+agogo.high agogo.low
+whistle.short whistle.long
+guiro.short guiro.long
+woodblock.high woodblock.low
+cuica.mute cuica.open
+triangle.mute triangle.open
+```
+
 ## Fallbacks
 
 What to try when the target map lacks a tag is one shared table for all source maps,

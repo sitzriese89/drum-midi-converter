@@ -46,7 +46,8 @@ data/maps/         # Built-in drum maps (TOML), embedded at build time
   settings.
 - MIDI parsing/serialization uses the `midly` crate. Non-drum-track events
   and file structure (SMF format type, tempo map, time signatures, markers)
-  are preserved; only note events on the selected drum track(s) change.
+  are preserved; only note events and their polyphonic aftertouch (cymbal
+  chokes) on the selected drum track(s) change (ADR-011).
 
 ### 2.3 Frontend (Q7)
 
@@ -133,6 +134,11 @@ Table-first: one row per used note — instrument name, hit count, mapped
 target, LOSSY badge where a fallback fired, override dropdown for unmapped
 and lossy notes. An SVG drum-kit diagram preview is a stretch goal; there is
 no piano roll.
+
+A shown report and output always match the current picks: changing a map or an
+override converts again, loading a file clears the result. An override belongs
+to a source note. A new source map clears all of them; a new target map clears
+the reassigns and keeps keep and drop. The app says what it cleared.
 
 ### 4.4 Velocities (Q11)
 
