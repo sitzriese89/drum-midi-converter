@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ReportTable from './ReportTable.svelte';
 import type { NoteRow } from '../drum-map';
-import type { OverrideChoice } from '../overrides';
+import type { Choice, OverrideChoice } from '../overrides';
 
 function row(overrides: Partial<NoteRow>): NoteRow {
   return {
@@ -40,7 +40,7 @@ describe('ReportTable', () => {
   });
 
   it('offers keep/drop/reassign overrides for unmapped notes (ADR-004)', async () => {
-    const onOverride = vi.fn<(note: number, choice: OverrideChoice) => void>();
+    const onOverride = vi.fn<(note: number, choice: Choice) => void>();
     render(ReportTable, {
       rows: [row({ unmapped: true, target_note: null, target_name: null })],
       overrides: new Map(),
@@ -56,8 +56,10 @@ describe('ReportTable', () => {
     expect(onOverride).toHaveBeenCalledWith(36, { kind: 'drop' });
     await fireEvent.change(select, { target: { value: 'reassign:26' } });
     expect(onOverride).toHaveBeenCalledWith(36, { kind: 'reassign', note: 26 });
-    await fireEvent.change(select, { target: { value: 'keep' } });
-    expect(onOverride).toHaveBeenCalledWith(36, { kind: 'keep' });
+    // Unmapped notes are kept by default: "keep as-is" is that choice, listed once.
+    expect(screen.getAllByRole('option', { name: 'keep as-is' })).toHaveLength(1);
+    await fireEvent.change(select, { target: { value: 'default' } });
+    expect(onOverride).toHaveBeenCalledWith(36, { kind: 'default' });
   });
 
   it('shows the effective override for an unmapped note', () => {
@@ -79,7 +81,7 @@ describe('ReportTable', () => {
   });
 
   it('offers keep/drop/reassign overrides for LOSSY notes too (SPEC §4.3)', async () => {
-    const onOverride = vi.fn<(note: number, choice: OverrideChoice) => void>();
+    const onOverride = vi.fn<(note: number, choice: Choice) => void>();
     render(ReportTable, {
       rows: [row({ lossy: true, target_note: 46, target_name: 'Open HH' })],
       overrides: new Map(),
@@ -114,5 +116,40 @@ describe('ReportTable', () => {
       targetNotes: [],
     });
     expect(screen.getByText('kept as-is')).toBeInTheDocument();
+  });
+
+  it('shows the mapped target as the default choice of a LOSSY row', async () => {
+    const onOverride = vi.fn<(note: number, choice: Choice) => void>();
+    render(ReportTable, {
+      rows: [row({ lossy: true, target_note: 46, target_name: 'Open HH' })],
+      overrides: new Map(),
+      targetNotes: [],
+      onOverride,
+    });
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.selectedOptions[0]).toHaveTextContent('46 Open HH (default)');
+    await fireEvent.change(select, { target: { value: 'keep' } });
+    expect(onOverride).toHaveBeenCalledWith(36, { kind: 'keep' });
+  });
+
+  it('still names the mapped target when a LOSSY row is overridden', () => {
+    render(ReportTable, {
+      rows: [row({ lossy: true, target_note: null, target_name: null })],
+      defaultRows: [row({ lossy: true, target_note: 46, target_name: 'Open HH' })],
+      overrides: new Map<number, OverrideChoice>([[36, { kind: 'keep' }]]),
+      targetNotes: [],
+    });
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.selectedOptions[0]).toHaveTextContent('keep as-is');
+    expect(screen.getByRole('option', { name: '46 Open HH (default)' })).toBeInTheDocument();
+  });
+
+  it('lets an override on an exact row be undone', () => {
+    render(ReportTable, {
+      rows: [row({ target_note: null, target_name: null })],
+      overrides: new Map<number, OverrideChoice>([[36, { kind: 'drop' }]]),
+      targetNotes: [],
+    });
+    expect(screen.getByRole('combobox')).toHaveValue('drop');
   });
 });
