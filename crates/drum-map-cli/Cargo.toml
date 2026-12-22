@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "drum-midi-converter"
+name = "drum-midi-converter-cli"
 path = "src/main.rs"
 
 [dependencies]

@@ -30,12 +30,12 @@ the file from the releases page above.
 - **macOS**: drag the app to Applications and open it once. macOS says that it can't check the
   app for malware. Close the message, open *System Settings → Privacy & Security*, scroll down
   and choose *Open Anyway*. The command line tool is blocked the same way; to clear it, run
-  `xattr -d com.apple.quarantine drum-midi-converter`.
+  `xattr -d com.apple.quarantine drum-midi-converter-cli`.
 - **Linux** doesn't ask. Install the package with `sudo apt install ./<file>.deb` or
   `sudo dnf install ./<file>.rpm`, or make the AppImage executable (`chmod +x`) and run it.
   The app needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
 
-The command line tool is a single program: unpack it and run `drum-midi-converter --help`.
+The command line tool is a single program: unpack it and run `drum-midi-converter-cli --help`.
 
 ## Layout
 

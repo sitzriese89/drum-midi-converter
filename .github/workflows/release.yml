@@ -116,15 +116,12 @@ jobs:
       - name: pnpm install
         run: pnpm --dir app install --frozen-lockfile
 
-      # The CLI and the app both compile to a binary called drum-midi-converter, so the CLI
-      # gets its own target folder. On Windows the C runtime is linked in, as Tauri does for
-      # the app, so the CLI runs without the Visual C++ redistributable.
+      # On Windows the C runtime is linked in, as Tauri does for the app, so the CLI runs
+      # without the Visual C++ redistributable.
       - name: Build the CLI
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-        run: >
-          cargo build --release --locked -p drum-map-cli --target "$TARGET"
-          --target-dir target/cli
+        run: cargo build --release --locked -p drum-map-cli --target "$TARGET"
 
       - name: Package the CLI
         run: |
@@ -132,10 +129,10 @@ jobs:
           mkdir -p dist "stage/$name"
           cp LICENSE-MIT LICENSE-APACHE "stage/$name/"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp "target/cli/$TARGET/release/drum-midi-converter.exe" "stage/$name/"
+            cp "target/$TARGET/release/drum-midi-converter-cli.exe" "stage/$name/"
             (cd stage && 7z a "../dist/$name.zip" "$name")
           else
-            cp "target/cli/$TARGET/release/drum-midi-converter" "stage/$name/"
+            cp "target/$TARGET/release/drum-midi-converter-cli" "stage/$name/"
             tar -C stage -czf "dist/$name.tar.gz" "$name"
           fi
 
@@ -143,8 +140,8 @@ jobs:
       - name: Check that the CLI runs and reports the version
         if: "!startsWith(matrix.target, 'aarch64')"
         run: |
-          cli="stage/drum-midi-converter-cli_${VERSION}_${TARGET}/drum-midi-converter"
-          test "$("$cli" --version | tr -d '\r')" = "drum-midi-converter $VERSION"
+          cli="stage/drum-midi-converter-cli_${VERSION}_${TARGET}/drum-midi-converter-cli"
+          test "$("$cli" --version | tr -d '\r')" = "drum-midi-converter-cli $VERSION"
           "$cli" --list-maps
 
       # "-" is an ad-hoc signature, made without a certificate: Apple silicon refuses
@@ -177,7 +174,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           app="target/$TARGET/release/bundle/macos/Drum MIDI Converter.app"
-          cli="stage/drum-midi-converter-cli_${VERSION}_${TARGET}/drum-midi-converter"
+          cli="stage/drum-midi-converter-cli_${VERSION}_${TARGET}/drum-midi-converter-cli"
           arch=${TARGET%%-*}
           arch=${arch/aarch64/arm64}
           lipo "$app/Contents/MacOS/drum-midi-converter" -verify_arch "$arch"

@@ -52,7 +52,7 @@ data/maps/         # Built-in drum maps (TOML), embedded at build time
 ### 2.3 Frontend (Q7)
 
 - Svelte + TypeScript + Vite. Diagrams rendered as SVG.
-- CLI (Q13): `drum-midi-converter in.mid --from <map> --to <map> -o out.mid`,
+- CLI (Q13): `drum-midi-converter-cli in.mid --from <map> --to <map> -o out.mid`,
   where `<map>` is a built-in map id or a path to a `.toml` map file.
 
 ### 2.4 CI (Q12)
