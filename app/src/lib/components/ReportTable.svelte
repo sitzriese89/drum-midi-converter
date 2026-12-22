@@ -3,32 +3,45 @@
   // name, hit count, mapped target, LOSSY badge where a fallback fired, and an override
   // dropdown for unmapped AND lossy notes (ADR-004, SPEC §4.3).
   import type { NoteRow } from '../drum-map';
-  import type { OverrideChoice } from '../overrides';
+  import type { Choice, OverrideChoice } from '../overrides';
 
   interface Props {
     rows: NoteRow[];
+    /** The rows without any override, to name each note's default. */
+    defaultRows?: NoteRow[];
     overrides: Map<number, OverrideChoice>;
     targetNotes: { note: number; name: string }[];
-    onOverride?: (note: number, choice: OverrideChoice) => void;
+    onOverride?: (note: number, choice: Choice) => void;
   }
 
-  let { rows, overrides, targetNotes, onOverride }: Props = $props();
+  let { rows, defaultRows = rows, overrides, targetNotes, onOverride }: Props = $props();
 
-  function choiceKey(note: number): string {
-    const choice = overrides.get(note);
-    if (!choice || choice.kind === 'keep') return 'keep';
-    return choice.kind === 'drop' ? 'drop' : `reassign:${choice.note}`;
+  function choiceKey(row: NoteRow): string {
+    const choice = overrides.get(row.source_note);
+    // An unmapped note is kept by default, so there is no separate keep to show.
+    if (!choice || (choice.kind === 'keep' && row.unmapped)) return 'default';
+    return choice.kind === 'reassign' ? `reassign:${choice.note}` : choice.kind;
   }
 
   function setChoice(note: number, key: string) {
     if (!onOverride) return;
     if (key.startsWith('reassign:')) {
       onOverride(note, { kind: 'reassign', note: Number(key.slice('reassign:'.length)) });
-    } else if (key === 'drop') {
-      onOverride(note, { kind: 'drop' });
     } else {
-      onOverride(note, { kind: 'keep' });
+      onOverride(note, { kind: key as 'default' | 'keep' | 'drop' });
     }
+  }
+
+  function noteLabel(row: NoteRow): string {
+    return row.target_note !== null && row.target_note !== undefined
+      ? `${row.target_note} ${row.target_name ?? ''}`.trim()
+      : '—';
+  }
+
+  function defaultLabel(row: NoteRow): string {
+    if (row.unmapped) return 'keep as-is';
+    const mapped = defaultRows.find((r) => r.source_note === row.source_note) ?? row;
+    return `${noteLabel(mapped)} (default)`;
   }
 
   /** Target label for a report row: the mapped target, or the effective override. */
@@ -41,9 +54,7 @@
     }
     // An explicit keep (or an unmapped row's default) keeps the source note as-is.
     if (row.unmapped || choice?.kind === 'keep') return 'kept as-is';
-    return row.target_note !== null && row.target_note !== undefined
-      ? `${row.target_note} ${row.target_name ?? ''}`.trim()
-      : '—';
+    return noteLabel(row);
   }
 </script>
 
@@ -75,13 +86,17 @@
           {/if}
         </td>
         <td>
-          {#if row.unmapped || row.lossy}
+          <!-- A keep or drop can outlive a target change that makes the row exact. -->
+          {#if row.unmapped || row.lossy || overrides.has(row.source_note)}
             <select
               aria-label={`Override for note ${row.source_note}`}
-              value={choiceKey(row.source_note)}
+              value={choiceKey(row)}
               onchange={(e) => setChoice(row.source_note, e.currentTarget.value)}
             >
-              <option value="keep">keep as-is</option>
+              <option value="default">{defaultLabel(row)}</option>
+              {#if !row.unmapped}
+                <option value="keep">keep as-is</option>
+              {/if}
               <option value="drop">drop</option>
               {#each targetNotes as t (t.note)}
                 <option value={`reassign:${t.note}`}>{t.note} {t.name}</option>

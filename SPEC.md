@@ -135,6 +135,11 @@ target, LOSSY badge where a fallback fired, override dropdown for unmapped
 and lossy notes. An SVG drum-kit diagram preview is a stretch goal; there is
 no piano roll.
 
+A shown report and output always match the current picks: changing a map or an
+override converts again, loading a file clears the result. An override belongs
+to a source note. A new source map clears all of them; a new target map clears
+the reassigns and keeps keep and drop. The app says what it cleared.
+
 ### 4.4 Velocities (Q11)
 
 Pass-through in v1. Per-pair velocity curve adjustment is a high-priority

@@ -12,12 +12,19 @@ import {
   type Candidate,
   type MapInfo,
   type NoteName,
+  type NoteRow,
   type Report,
 } from './drum-map';
-import { DEFAULT_CHOICE, type OverrideChoice, overridesPayload } from './overrides';
+import { type Choice, type OverrideChoice, overridesPayload } from './overrides';
 import { type MidiFile, isTauri, pickMidiFile, saveMidiFile, writeTempFile } from './files';
 
-/** Everything the conversion flow needs: file, picks, hint and the last conversion. */
+/**
+ * Everything the conversion flow needs: file, picks, hint and the last conversion.
+ *
+ * A shown result always matches the current picks: whatever changes a map, a pick or an
+ * override converts again at once. The core calls are synchronous and nothing here awaits
+ * between changing a pick and converting, so quick changes can't finish out of order.
+ */
 export class Converter {
   /** The loaded input file, null until one is picked or dropped in. */
   file = $state<MidiFile | null>(null);
@@ -33,12 +40,19 @@ export class Converter {
   coverage = $state<number | null>(null);
   /** The target map's full note vocabulary, for reassign overrides (SPEC §4.2). */
   targetNotes = $state<NoteName[]>([]);
-  /** Per-note overrides for unmapped and lossy notes, keyed by source note (ADR-004, §4.3). */
+  /** Per-note overrides for unmapped and lossy notes, keyed by source note (ADR-004, §4.3).
+   * No entry means the default. */
   overrides = $state<SvelteMap<number, OverrideChoice>>(new SvelteMap());
   /** The last conversion's report, null before the first conversion. */
   report = $state<Report | null>(null);
   /** The last conversion's output bytes, null before the first conversion. */
   converted = $state<Uint8Array | null>(null);
+  /** The rows of the same conversion without overrides: what each note does by default. */
+  defaultRows = $state<NoteRow[]>([]);
+  /** Name of the target map `converted` was made with. */
+  convertedTo = $state('');
+  /** Says which overrides the last map change cleared. */
+  notice = $state<string | null>(null);
   /** Error message from a failed load or conversion. */
   error = $state<string | null>(null);
 
@@ -59,19 +73,16 @@ export class Converter {
 
   /**
    * Loads the catalog: the built-ins plus the user's own maps, given as TOML texts (SPEC §3.4).
-   * Runs at startup and again whenever the user maps change, so an edited map takes effect in
-   * the next conversion.
+   * Runs at startup and again whenever the user maps change; a shown result is converted
+   * again, so an edited map takes effect at once.
    */
-  async loadCatalog(userMaps: string[] = []) {
+  loadCatalog(userMaps: string[] = []) {
     this.userMaps = userMaps;
-    this.maps = await listMaps(userMaps);
+    this.maps = listMaps(userMaps);
     const known = (id: string) => this.maps.some((map) => map.id === id);
-    if ((this.fromId && !known(this.fromId)) || (this.toId && !known(this.toId))) {
-      // A picked map was deleted: the last result and its overrides belong to that map.
-      this.report = null;
-      this.converted = null;
-      this.overrides = new SvelteMap();
-    }
+    const sourceGone = this.fromId !== '' && !known(this.fromId);
+    const targetGone = this.toId !== '' && !known(this.toId);
+    const oldTargetNotes = this.targetNotes;
     // Startup, or a picked map was deleted: take the first map the other side doesn't use.
     if (!known(this.fromId)) {
       this.fromId = this.maps.find((map) => map.id !== this.toId)?.id ?? '';
@@ -79,8 +90,26 @@ export class Converter {
     if (!known(this.toId)) {
       this.toId = this.maps.find((map) => map.id !== this.fromId)?.id ?? '';
     }
-    await this.loadTargetNotes();
-    await this.checkSource();
+    this.loadTargetNotes();
+    this.notice = null;
+    // A deleted map takes its result with it: don't silently convert with another one.
+    if (sourceGone || targetGone) this.clearResult();
+    if (sourceGone) {
+      this.clearOverrides('The source map was deleted', () => true);
+    } else if (targetGone) {
+      this.clearOverrides('The target map was deleted', isReassign);
+    } else {
+      // An edit of the target map can remove or rename the note a reassign points at.
+      const name = (notes: NoteName[], note: number) => notes.find((n) => n.note === note)?.name;
+      this.clearOverrides(
+        'The target map changed',
+        (choice) =>
+          choice.kind === 'reassign' &&
+          name(oldTargetNotes, choice.note) !== name(this.targetNotes, choice.note),
+      );
+    }
+    this.checkSource();
+    this.refresh();
   }
 
   /**
@@ -88,22 +117,22 @@ export class Converter {
    * never a decision — the source dropdown is not touched; the user picks,
    * optionally via the hint chip's Apply button).
    */
-  async loadFile(file: MidiFile) {
+  loadFile(file: MidiFile) {
     this.error = null;
+    this.notice = null;
     this.file = file;
-    this.report = null;
-    this.converted = null;
+    this.clearResult();
     this.overrides = new SvelteMap();
-    await this.checkSource();
+    this.checkSource();
   }
 
   /** Computes the detection hints and the source map's coverage for the loaded file. */
-  private async checkSource() {
+  private checkSource() {
     if (!this.file) return;
     const { name, bytes } = this.file;
     try {
-      this.hints = await detectHints(bytes, this.userMaps);
-      this.coverage = (await sourceCoverage(bytes, this.fromId, this.userMaps)) ?? null;
+      this.hints = detectHints(bytes, this.userMaps);
+      this.coverage = sourceCoverage(bytes, this.fromId, this.userMaps) ?? null;
     } catch (e) {
       this.hints = [];
       this.coverage = null;
@@ -114,60 +143,101 @@ export class Converter {
   /** Opens the native open dialog (Tauri only; the web build picks through a file input). */
   async pickFile() {
     const picked = await pickMidiFile();
-    if (picked) await this.loadFile(picked);
+    if (picked) this.loadFile(picked);
   }
 
-  /** Re-checks the coverage after the user changes the source map. */
-  async setFromId(id: string) {
+  /**
+   * Changes the source map. Overrides belong to a source note, so all of them are cleared.
+   */
+  setFromId(id: string) {
+    if (id === this.fromId) return;
     this.fromId = id;
-    await this.checkSource();
+    this.error = null;
+    this.notice = null;
+    this.clearOverrides('The source map changed', () => true);
+    this.checkSource();
+    this.refresh();
   }
 
-  /** Sets the target map and refreshes the full reassign vocabulary (SPEC §4.2). */
-  async setToId(id: string) {
+  /**
+   * Changes the target map and refreshes the reassign vocabulary (SPEC §4.2). A reassign
+   * names a note of the old map and is cleared; keep and drop still mean the same.
+   */
+  setToId(id: string) {
+    if (id === this.toId) return;
     this.toId = id;
-    await this.loadTargetNotes();
+    this.error = null;
+    this.notice = null;
+    this.loadTargetNotes();
+    this.clearOverrides('The target map changed', isReassign);
+    this.checkSource();
+    this.refresh();
   }
 
   /** Loads the full note vocabulary of the chosen target map. */
-  async loadTargetNotes() {
+  loadTargetNotes() {
     if (!this.toId) {
       this.targetNotes = [];
       return;
     }
     try {
-      this.targetNotes = await mapNotes(this.toId, this.userMaps);
+      this.targetNotes = mapNotes(this.toId, this.userMaps);
     } catch {
       this.targetNotes = [];
     }
   }
 
   /** Sets the override for one note (the report's dropdowns call this). */
-  setOverride(note: number, choice: OverrideChoice) {
-    if (choice.kind === DEFAULT_CHOICE.kind) {
+  setOverride(note: number, choice: Choice) {
+    this.notice = null;
+    if (choice.kind === 'default') {
       this.overrides.delete(note);
     } else {
       this.overrides.set(note, choice);
     }
+    this.refresh();
   }
 
-  /** Runs the conversion; re-running picks up the current overrides (ADR-004). */
-  async convert() {
+  /** Runs the conversion with the current picks and overrides (ADR-004). */
+  convert() {
     if (!this.file || !this.fromId || !this.toId) return;
+    const { bytes } = this.file;
+    const run = (perNote: Record<number, OverrideChoice>) =>
+      convertMidi(bytes, this.fromId, this.toId, perNote, this.userMaps);
     this.error = null;
     try {
-      const result = await convertMidi(
-        this.file.bytes,
-        this.fromId,
-        this.toId,
-        overridesPayload(this.overrides),
-        this.userMaps,
-      );
+      const result = run(overridesPayload(this.overrides));
+      // With overrides, a row no longer says what the default is: ask the core.
+      const defaults = this.overrides.size > 0 ? run({}) : result;
       this.report = result.report;
+      this.defaultRows = defaults.report.rows;
       this.converted = result.midi;
+      this.convertedTo = this.maps.find((map) => map.id === this.toId)?.name ?? this.toId;
     } catch (e) {
+      this.clearResult();
       this.error = `Conversion failed: ${message(e)}`;
     }
+  }
+
+  /** Converts again if a result is shown. */
+  private refresh() {
+    if (this.report) this.convert();
+  }
+
+  private clearResult() {
+    this.report = null;
+    this.defaultRows = [];
+    this.converted = null;
+    this.convertedTo = '';
+  }
+
+  /** Clears the overrides that match and says so, giving `reason`. */
+  private clearOverrides(reason: string, matches: (choice: OverrideChoice) => boolean) {
+    const notes = [...this.overrides].filter(([, choice]) => matches(choice)).map(([note]) => note);
+    if (notes.length === 0) return;
+    for (const note of notes) this.overrides.delete(note);
+    const what = notes.length === 1 ? 'override for note' : 'overrides for notes';
+    this.notice = `${reason}: cleared the ${what} ${notes.sort((a, b) => a - b).join(', ')}.`;
   }
 
   /** Saves the converted file (native save dialog under Tauri, browser download on the web). */
@@ -182,6 +252,8 @@ export class Converter {
     return writeTempFile(name, this.converted);
   }
 }
+
+const isReassign = (choice: OverrideChoice) => choice.kind === 'reassign';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

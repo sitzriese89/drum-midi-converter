@@ -23,6 +23,8 @@ pub mod report;
 pub mod tags;
 
 #[cfg(test)]
+mod builtin_checks;
+#[cfg(test)]
 pub(crate) mod test_fixtures;
 
 pub use catalog::{CatalogError, catalog, catalog_with, find_map};
