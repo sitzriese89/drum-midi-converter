@@ -27,7 +27,8 @@ this session as coordinator that reviews every PR: use the `implement` skill. It
 - Drum maps are data: built-in maps are TOML in `data/maps/`, embedded at build time. Tags come
   from the vocabulary in [docs/tag-taxonomy.md](docs/tag-taxonomy.md); extend it, don't invent
   parallel names. Conversions come from tag matching, with per-pair overrides only where the
-  generic rule is wrong (ADR-001).
+  generic rule is wrong (ADR-001). Substitutes for tags a target lacks are one shared table,
+  `data/fallbacks.toml` (ADR-008).
 - Never silently lose or guess: unmapped notes are kept (ADR-004), every fallback is reported
   as LOSSY (ADR-005), detection is only a hint (ADR-003).
 - Non-drum data and file structure are preserved; only note events on converted drum tracks

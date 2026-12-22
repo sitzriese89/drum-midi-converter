@@ -73,14 +73,33 @@ the `china` / `splash` families below).
 `clap.1`, `shaker.1`, `percussion.tambourine`, `percussion.cowbell`,
 `percussion.1` (generic, SD3), plus the GM-only names already in gm.toml.
 
-## Fallback rules (per source map, `[fallback]` section)
+## Fallbacks
 
-Parent-walk handles mutes and ladder collapses automatically. Add explicit
-`[[fallback.rules]]` in the source map for cross-family collapses and
-duplicate-trigger fold-ins, e.g.:
-`kick.left → kick.1`, `snare.flam → snare.center`,
-`snare.center.2 → snare.center`, `china.1 → crash.1`,
-`splash.1 → crash.1`, `stack.1 → crash.1`, `bell.1 → ride.bell`,
-`hihat.aux.1.closed → hihat.closed`, `hihat.cc → hihat.closed`,
-`hihat.open.5.tip → hihat.open.3.tip` (when the map's ladder exceeds the
-commonly available depth).
+What to try when the target map lacks a tag is one shared table for all source maps,
+[`data/fallbacks.toml`](../data/fallbacks.toml): the substitutes on the same instrument, best
+first (`to`), then those on another one (`otherwise`). The file explains its format. The
+reasons are in ADR-008, the exact search order in `crates/drum-map/src/convert.rs`.
+
+- Substitutes chain, the fewest steps win, and every one is reported as LOSSY.
+- Dropping the last segment (`crash.2.mute` → `crash.2`) is always a step, so mutes, strike
+  positions and numbered duplicates need no rule.
+- A new instrument or articulation gets its rules in the shared table together with its tag
+  here.
+
+What the table decides, per family:
+
+| Missing | Substitutes, best first |
+|---|---|
+| kick | `kick.1` |
+| snare | `snare.center`; rim clicks and side sticks stand in for each other first |
+| tom | the nearest rack or floor tom (GM's pitched names count as those), then rack for floor and the reverse |
+| hi-hat | the nearest openness, then the other strikes; loose counts as the least open level; pedal and CC hats → closed; aux hat → the main hat |
+| ride | `ride.1` / `ride.bow` |
+| crash | two numbers down (3 → 1, 4 → 2), then the nearest |
+| china, splash | another of its kind (in GM `crash.chinese` / `crash.splash`), then a crash |
+| stack | another stack, then a china, then a crash |
+| bell | another bell, then the ride bell |
+| percussion | none: unmapped unless the target has the tag |
+
+A map's own `[[fallback.rules]]` are tried before the table. Use them only where that one
+map's layout calls for something else (EZdrummer 3 has two).
